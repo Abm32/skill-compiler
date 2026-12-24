@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 const limitSeconds = 25;
 
-export default function Recorder({onClip}:{onClip?:(clip:Blob|null)=>void}={}) {
+export default function Recorder({onClip,disabled=false}:{onClip?:(clip:Blob|null)=>void;disabled?:boolean}={}) {
   const [phase, setPhase] = useState<"idle" | "requesting" | "recording">("idle");
   const [seconds, setSeconds] = useState(0);
   const [clip, setClip] = useState<{ url: string; extension: string } | null>(null);
@@ -111,13 +111,13 @@ export default function Recorder({onClip}:{onClip?:(clip:Blob|null)=>void}={}) {
       <div className="button-row">
         {phase === "recording"
           ? <button type="button" className="btn secondary" onClick={stop}>Stop recording ({seconds}s)</button>
-          : <button type="button" className="btn secondary" onClick={record} disabled={phase === "requesting"}>{phase === "requesting" ? "Waiting for microphone…" : "Start recording"}</button>}
+          : <button type="button" className="btn secondary" onClick={record} disabled={disabled || phase === "requesting"}>{phase === "requesting" ? "Waiting for microphone…" : "Start recording"}</button>}
       </div>
       {clip && <div className="clip">
         <audio aria-label="Local source clip" controls src={clip.url} />
         <div className="button-row">
           <a className="text-button" href={clip.url} download={`teacher-clip.${clip.extension}`}>Download clip</a>
-          <button type="button" className="text-button" onClick={discard}>Discard clip</button>
+          <button type="button" className="text-button" onClick={discard} disabled={disabled}>Discard clip</button>
         </div>
       </div>}
       <p role="status" className="field-note">{notice}</p>
