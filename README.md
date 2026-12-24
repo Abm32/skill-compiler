@@ -6,6 +6,8 @@ The hackathon prototype explores one question. Can a fresh learner follow a corr
 
 ## Why ask for the cue?
 
+Read the [evidence-to-design rationale](docs/evidence.md): six primary studies, design implications, prior art, and the limits of our evidence.
+
 In one study of procedural instruction, interviewing experts about decisions brought out details they had omitted during free recall. That observation motivates asking the teacher what the learner should look for. [Sullivan et al., Academic Medicine](https://pubmed.ncbi.nlm.nih.gov/24667500/)
 
 Across 17 translation directions, a separate study found that negation could affect meaning in machine translation. A bilingual review of quantities, orientation and negation is part of the proposed release process. [Hossain et al., Findings of EMNLP](https://aclanthology.org/2020.findings-emnlp.345/)
