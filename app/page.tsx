@@ -46,6 +46,10 @@ export default function Home() {
   }
   function openDebug(id?:string){if(id)setSelected(id);setMode("Debug");}
   function openLearn(v:number){setVersion(v);setMode("Learn");}
+  function acceptOperatorDraft(payload:unknown){
+    if(project.releases.length>0&&!window.confirm("Replace this local studio with a new unreviewed draft? Export your history first if needed."))return false;
+    try{const p=importDraft(JSON.stringify(payload));setProject(p);setVersion(0);setSelected(p.draft.nodes[0]?.id??"");setMode("Teach");setNotice("Sarvam proposal imported as an unreviewed draft.");return true;}catch(e){setNotice(e instanceof Error?e.message:"Invalid draft.");return false;}
+  }
   async function loadFile(e:ChangeEvent<HTMLInputElement>){
     const file=e.target.files?.[0];e.target.value="";
     if(!file)return;
@@ -69,7 +73,7 @@ export default function Home() {
     {confirmReset&&<div className="notice" role="alert">Discard local history and restore the synthetic sample? <button className="btn secondary" onClick={()=>{setProject(createProject());setMode("Teach");setSelected("tuck");setVersion(0);setNotice("Local project cleared.");setConfirmReset(false);}}>Confirm reset</button><button className="btn secondary" onClick={()=>setConfirmReset(false)}>Cancel</button></div>}
     <nav className="tabs" aria-label="Studio stages">{(["Teach","Debug","Learn"] as Mode[]).map((stage,i)=><button key={stage} aria-current={mode===stage?"page":undefined} onClick={()=>{setMode(stage);if(stage==="Learn"&&!version)setVersion(latest?.version??0);}} className={mode===stage?"active":""}><span>0{i+1}</span> {stage}</button>)}</nav>
     {notice&&<p role="status" className="notice">{notice}</p>}
-    {mode==="Teach"&&<Teach graph={project.draft} selected={node} issues={issues} onSelect={setSelected} onDebug={openDebug}/>}
+    {mode==="Teach"&&<Teach graph={project.draft} selected={node} issues={issues} onSelect={setSelected} onDebug={openDebug} onDraft={acceptOperatorDraft}/>}
     {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{change(p=>editCue(p,id,s,t),"Clarification saved. Review this revision again.");}} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Translation updated. Review this revision again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind),"Local review recorded for this revision.");}} onPublish={()=>{if(change(p=>publish(p),"Reviewed release published.")){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
     {mode==="Learn"&&<Learn project={project} version={version} onVersion={setVersion} onReport={(v,id,message)=>{change(p=>reportStuck(p,v,id,message),"Question saved against release v"+v+".");}} onDebug={openDebug} onExport={v=>downloadText(exportRelease(project,v),"skill-release-v"+v+".json")}/>}
     {diff&&<section className="panel version-diff"><p className="eyebrow">Version history</p><h2>v{previous!.version} → v{latest!.version}</h2><p>Changed: {diff.changed.join(", ")||"None"} · Added: {diff.added.join(", ")||"None"} · Removed: {diff.removed.join(", ")||"None"}</p></section>}

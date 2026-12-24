@@ -1,7 +1,7 @@
 import type { Graph, validateGraph } from "../../src/graph";
 import { Arrow, KindMark, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
 import type { Step } from "./common";
-import Recorder from "./Recorder";
+import LiveCompiler from "./LiveCompiler";
 
 type Props = {
   graph: Graph;
@@ -9,9 +9,10 @@ type Props = {
   issues: ReturnType<typeof validateGraph>;
   onSelect: (id: string) => void;
   onDebug: (id?: string) => void;
+  onDraft: (payload:unknown)=>boolean;
 };
 
-export default function Teach({ graph, selected, issues, onSelect, onDebug }: Props) {
+export default function Teach({ graph, selected, issues, onSelect, onDebug, onDraft }: Props) {
   const source = languageName(graph.sourceLanguage);
   const target = languageName(graph.targetLanguage);
   return (
@@ -39,7 +40,7 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug }: Pr
           </ol>
           {!graph.segments.length && <p className="muted">This draft has no source segments.</p>}
         </section>
-        <Recorder />
+        <LiveCompiler onDraft={onDraft} />
       </div>
       <aside className="panel-stack" aria-label="Procedure map and selected step">
         <section className="panel map-panel" aria-labelledby="map-heading">

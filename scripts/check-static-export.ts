@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 const base = process.env.SKILL_COMPILER_BASE_PATH ?? "";
@@ -15,3 +15,11 @@ for (const ref of references) {
 }
 assert.ok(!html.includes("SARVAM_API_KEY="), "static page must not include a credential");
 console.log("PASS: static export exists and bundle references resolve at the deployment base path.");
+
+const clientRoot=resolve(root,"_next/static");
+for(const entry of readdirSync(clientRoot,{recursive:true,withFileTypes:true})) {
+  if(!entry.isFile()||!entry.name.endsWith(".js"))continue;
+  const text=readFileSync(resolve(entry.parentPath,entry.name),"utf8");
+  assert.ok(!text.includes("https://api.sarvam.ai"),"provider endpoint must not be bundled in public client JavaScript");
+}
+console.log("PASS: no direct Sarvam endpoint in static client bundles.");

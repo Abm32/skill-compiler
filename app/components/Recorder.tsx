@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 const limitSeconds = 25;
 
-export default function Recorder() {
+export default function Recorder({onClip}:{onClip?:(clip:Blob|null)=>void}={}) {
   const [phase, setPhase] = useState<"idle" | "requesting" | "recording">("idle");
   const [seconds, setSeconds] = useState(0);
   const [clip, setClip] = useState<{ url: string; extension: string } | null>(null);
@@ -76,6 +76,7 @@ export default function Recorder() {
         clipUrl.current = URL.createObjectURL(blob);
         const extension = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
         setClip({ url: clipUrl.current, extension });
+        onClip?.(blob);
         setNotice("Clip ready in this tab.");
       };
       recorder.start();
@@ -99,6 +100,7 @@ export default function Recorder() {
     if (clipUrl.current) URL.revokeObjectURL(clipUrl.current);
     clipUrl.current = "";
     setClip(null);
+    onClip?.(null);
     setNotice("Clip discarded.");
   }
 

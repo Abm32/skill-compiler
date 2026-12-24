@@ -50,3 +50,16 @@ test("mobile viewport and local reset", async ({page})=>{
   await page.getByRole("button",{name:"Confirm reset"}).click();
   await expect(page.getByRole("status")).toHaveText("Local project cleared.");
 });
+
+test("private local compiler requires consent and imports an unreviewed proposal",async({page})=>{
+  await page.goto("http://127.0.0.1:4174/");
+  await expect(page.getByText("Local operator ready")).toBeVisible();
+  await page.getByTestId("live-transcript").fill("ഒരു കടലാസ് മടക്കുക.");
+  await expect(page.getByTestId("compile-live")).toBeDisabled();
+  await page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.").check();
+  await page.getByTestId("compile-live").click();
+  await expect(page.getByRole("heading",{name:"Compiled test lesson"})).toBeVisible();
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  await expect(page.getByTestId("issue-count")).toHaveText("1");
+  await expect(page.getByTestId("publish")).toBeDisabled();
+});

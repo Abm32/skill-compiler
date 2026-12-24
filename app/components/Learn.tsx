@@ -1,9 +1,10 @@
 import { useState } from "react";
-import type { Project } from "../../src/project";
+import { exportRelease, type Project } from "../../src/project";
+import SpokenGuidance from "./SpokenGuidance";
 import { Arrow, languageName, stepName } from "./common";
 
 type Props = {project:Project;version:number;onVersion:(version:number)=>void;onReport:(version:number,nodeId:string,message:string)=>void;onDebug:(id:string)=>void;onExport:(version:number)=>void};
-function Session({release,onReport,onDebug}: {release:Project["releases"][number];onReport:Props["onReport"];onDebug:Props["onDebug"]}) {
+function Session({release,releasePayload,onReport,onDebug}: {release:Project["releases"][number];releasePayload:unknown;onReport:Props["onReport"];onDebug:Props["onDebug"]}) {
   const {graph,version}=release;
   const start=graph.nodes.find(n=>n.kind==="start")?.id??"";
   const [path,setPath]=useState([start]);
@@ -18,6 +19,7 @@ function Session({release,onReport,onDebug}: {release:Project["releases"][number
       <h2>{stepName(step.id)}</h2>
       <p className="instruction-preview" lang={graph.targetLanguage}>{step.translation}</p>
       {step.cue&&<div className="cue-box"><p className="eyebrow">Look for this cue</p><p lang={graph.targetLanguage}>{step.cue}</p></div>}
+      <SpokenGuidance key={step.id} release={releasePayload} nodeId={step.id}/>
       <div className="button-row">
         {path.length>1&&<button type="button" className="btn secondary" onClick={()=>{setPath(path.slice(0,-1));setNote("");}}><Arrow back/> Back</button>}
         {edges.map(e=><button type="button" className="btn primary" key={e.to} onClick={()=>{setPath([...path,e.to]);setNote("");}}>{e.label||"Next step"} <Arrow/></button>)}
@@ -41,5 +43,5 @@ function Session({release,onReport,onDebug}: {release:Project["releases"][number
 export default function Learn({project,version,onVersion,onReport,onDebug,onExport}:Props) {
   const release=project.releases.find(r=>r.version===version);
   if(!release) return <section className="panel"><h2>No reviewed release yet</h2><p>Go to Debug, repair missing cues and review both languages before publication.</p><button className="btn primary" onClick={()=>onDebug(project.draft.nodes[0]?.id??"")}>Open Debug <Arrow/></button></section>;
-  return <><div className="learn-controls"><label>Release <select value={version} onChange={e=>onVersion(Number(e.target.value))}>{project.releases.map(r=><option key={r.version} value={r.version}>v{r.version}</option>)}</select></label><button className="btn secondary" onClick={()=>onExport(version)}>Export reviewed release</button></div><Session key={version} release={release} onReport={onReport} onDebug={onDebug}/></>;
+  return <><div className="learn-controls"><label>Release <select value={version} onChange={e=>onVersion(Number(e.target.value))}>{project.releases.map(r=><option key={r.version} value={r.version}>v{r.version}</option>)}</select></label><button className="btn secondary" onClick={()=>onExport(version)}>Export reviewed release</button></div><Session key={version} release={release} releasePayload={JSON.parse(exportRelease(project,version))} onReport={onReport} onDebug={onDebug}/></>;
 }
