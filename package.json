@@ -9,7 +9,7 @@
   "scripts": {
     "lint": "oxlint --deny-warnings .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
     "build": "tsc -p tsconfig.engine.json"
   },
   "dependencies": {
