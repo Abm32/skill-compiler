@@ -13,3 +13,37 @@ Across 17 translation directions, a separate study found that negation could aff
 ## Project status
 
 Development began during the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon) in the Learn a New Skill track. The first delivery is an offline, source-linked teaching and debugging workflow. Public examples use invented instructions for folding an empty sheet of paper.
+
+## Run locally
+
+Use Node 24+ and npm:
+
+```sh
+npm ci
+npm test
+npm run dev
+```
+
+Open the local development URL printed by Next.js. The studio works offline with a synthetic paper parcel lesson. Select the highlighted missing cue, repair it using a teacher's exact clarification, review the source and translation, and publish a release. In Learn, navigate the steps or report a question. Revise and publish a second version to see its change history. JSON imports always become unreviewed drafts; local history is kept in browser storage until cleared.
+
+`npm run build` creates a static export in `out/`. Serve it locally with `python3 -m http.server 4173 --bind 127.0.0.1 --directory out`. No key or recording is uploaded by the studio. A downloaded clip remains local.
+
+The [paper-parcel pilot protocol](docs/learner-pilot.md) includes a predefined physical scoring rule, fair baseline and blank observation sheet.
+
+## Optional Sarvam operator
+
+Use a local, trusted terminal with `SARVAM_API_KEY` configured as an environment variable. The operator calls Sarvam APIs only when explicitly invoked with `--consent`. Only use a recording or transcript you are authorized to send to Sarvam; cloud data retention depends on your workspace settings. Keep recording and project files outside the public repository. Do not put keys in `NEXT_PUBLIC_*` variables.
+
+```sh
+npm run sarvam:operator -- compile --consent lesson.txt ml-IN en-IN draft.json
+npm run sarvam:operator -- compile-wav --consent lesson.wav ml-IN en-IN draft.json
+npm run sarvam:operator -- speak --consent skill-release-v1.json tuck spoken-step.wav
+```
+
+For recording input, the operator accepts 16 kHz mono 16-bit PCM WAV up to 30 seconds. If you downloaded a WebM/M4A clip from the studio, convert locally using an available audio conversion tool before sending. Import the draft export from the operator in the studio, and only publish it after human review. The speech operation accepts a reviewed export and a valid step ID.
+
+API contracts: [Saaras STT](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe), [Token Factory](https://docs.sarvam.ai/api/token-factory/chat-completions), [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text), [Bulbul TTS](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api). The manually dispatched main-only smoke workflow uses synthetic input; normal CI uses mocks. Passing mocked tests is not evidence of live API success. On December 25, the [manual live smoke](https://github.com/Abm32/skill-compiler/actions/runs/51655089570) passed on synthetic input: Sarvam 105B returned a source-linked proposal, Sarvam Translate returned nonempty learner wording, Bulbul returned WAV from a locally reviewed fixture, and Saaras produced a transcript-derived draft from the synthetic speech. This verifies endpoint transport and basic contract handling, not translation accuracy, pronunciation quality, or a physical learner outcome.
+
+## Limitations
+
+The validator verifies structural and literal-source constraints. Local approvals are not cryptographic signatures or verified identities, and a supporting quote does not establish semantic correctness. No population-level learning claim or physical learner result is made until tested and recorded. The public studio is not an unauthenticated Sarvam API proxy.
