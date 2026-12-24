@@ -1,0 +1,178 @@
+import { useState, type FormEvent } from "react";
+import type { Graph, validateGraph } from "../../src/graph";
+import { exampleCorrection, releaseIssues, type Project } from "../../src/project";
+import { Arrow, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
+import type { Step } from "./common";
+
+type Props = {
+  project: Project;
+  selected?: Step;
+  issues: ReturnType<typeof validateGraph>;
+  onSelect: (id: string) => void;
+  onSaveCue: (id: string, source: string, translation: string) => void;
+  onSaveTranslation: (id: string, translation: string) => void;
+  onReview: (kind: "source" | "translation") => void;
+  onPublish: () => void;
+  onLearn: (version: number) => void;
+};
+
+function CueEditor({ graph, node, onSave }: {
+  graph: Graph; node: Step; onSave: Props["onSaveCue"];
+}) {
+  const [source, setSource] = useState(node.cueAnchor?.quote ?? "");
+  const [target, setTarget] = useState(node.cue ?? "");
+  const canUseExample = includesSampleSource(graph) && node.id === exampleCorrection.nodeId;
+  const changed = source.trim() !== (node.cueAnchor?.quote ?? "") || target.trim() !== (node.cue ?? "");
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onSave(node.id, source, target);
+  }
+  return (
+    <form className="edit-section" onSubmit={submit}>
+      <h3>Teacher clarification</h3>
+      <p className="field-note">What can the learner see or feel when this step is right? Save the teacher’s exact words as a new source anchor.</p>
+      {canUseExample && <button type="button" className="text-button" data-testid="use-example" onClick={() => {
+        setSource(exampleCorrection.sourceCue);
+        setTarget(exampleCorrection.learnerCue);
+      }}>Use example cue</button>}
+      <label className="field">Teacher’s source cue <span className="field-language">{languageName(graph.sourceLanguage)}</span>
+        <textarea data-testid="source-cue" lang={graph.sourceLanguage} value={source} rows={2}
+          onChange={(event) => setSource(event.target.value)} required />
+      </label>
+      <label className="field">Learner cue <span className="field-language">{languageName(graph.targetLanguage)}</span>
+        <textarea data-testid="learner-cue" lang={graph.targetLanguage} value={target} rows={2}
+          onChange={(event) => setTarget(event.target.value)} required />
+      </label>
+      <button type="submit" data-testid="save-cue" className="btn primary"
+        disabled={!source.trim() || !target.trim() || !changed}>Save cue and anchor</button>
+    </form>
+  );
+}
+
+function TranslationEditor({ node, language, onSave }: {
+  node: Step; language: string; onSave: Props["onSaveTranslation"];
+}) {
+  const [wording, setWording] = useState(node.translation);
+  return (
+    <details className="disclosure edit-section translation-form">
+      <summary>Edit learner translation</summary>
+      <form onSubmit={(event) => { event.preventDefault(); onSave(node.id, wording); }}>
+        <label className="field">Learner instruction <span className="field-language">{languageName(language)}</span>
+          <textarea data-testid="translation-input" lang={language} rows={3} value={wording}
+            onChange={(event) => setWording(event.target.value)} required />
+        </label>
+        <button type="submit" className="btn secondary" data-testid="save-translation"
+          disabled={!wording.trim() || wording.trim() === node.translation}>Save translation</button>
+      </form>
+    </details>
+  );
+}
+
+function EvidenceComparison({ graph }: { graph: Graph }) {
+  return (
+    <details className="disclosure comparison">
+      <summary>Compare all {graph.nodes.length} steps</summary>
+      <ol className="comparison-list">
+        {graph.nodes.map((node, index) => <li key={`${node.id}-${index}`}>
+          <h4>{stepName(node.id)}</h4>
+          <div className="comparison-columns">
+            <div>
+              <span className="eyebrow">{languageName(graph.sourceLanguage)} · teacher</span>
+              <p lang={graph.sourceLanguage}>{node.instruction || "Source instruction needed"}</p>
+              {node.anchor?.quote && <p className="quote-caption" lang={graph.sourceLanguage}><code>{node.anchor.segmentId}</code> {node.anchor.quote}</p>}
+              {node.cueAnchor && <p className="quote-caption" lang={graph.sourceLanguage}><code>{node.cueAnchor.segmentId}</code> {node.cueAnchor.quote}</p>}
+            </div>
+            <div>
+              <span className="eyebrow">{languageName(graph.targetLanguage)} · learner</span>
+              <p lang={graph.targetLanguage}>{node.translation || "Translation needed"}</p>
+              {node.cue && <p className="quote-caption" lang={graph.targetLanguage}>{node.cue}</p>}
+            </div>
+          </div>
+        </li>)}
+      </ol>
+    </details>
+  );
+}
+
+function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "project" | "onReview" | "onPublish" | "onLearn">) {
+  const issues = releaseIssues(project);
+  const latest = project.releases[project.releases.length - 1];
+  const version = (latest?.version ?? 0) + 1;
+  return (
+    <section className="panel review-panel" aria-labelledby="review-heading">
+      <header className="panel-head"><div><p className="eyebrow">Human review</p><h2 id="review-heading">Release checks</h2></div></header>
+      <p className="field-note">Check the source anchors and compare each translated step, including quantities, direction, and negation. Each decision applies to this draft revision.</p>
+      <EvidenceComparison graph={project.draft} />
+      <div className="review-actions">
+        <div><p>Teacher’s source</p><button type="button" data-testid="review-source" className="btn secondary"
+          disabled={!!project.review.source} onClick={() => onReview("source")}>{project.review.source ? "Source verified" : "Verify source"}</button></div>
+        <div><p>Learner translation</p><button type="button" data-testid="review-translation" className="btn secondary"
+          disabled={!!project.review.translation} onClick={() => onReview("translation")}>{project.review.translation ? "Translation verified" : "Verify translation"}</button></div>
+      </div>
+      <div className="publish-box">
+        {issues.length > 0 && <ul className="blocker-list" aria-label="Release blockers">
+          {issues.map((issue, index) => <li key={index}>{issue.message}</li>)}
+        </ul>}
+        <button type="button" data-testid="publish" className="btn primary" disabled={issues.length > 0}
+          onClick={onPublish}>Publish v{version} <Arrow /></button>
+        {latest && <button type="button" className="text-button" onClick={() => onLearn(latest.version)}>Open v{latest.version} in Learn <Arrow /></button>}
+      </div>
+    </section>
+  );
+}
+
+export default function Debug({ project, selected, issues, onSelect, onSaveCue, onSaveTranslation, onReview, onPublish, onLearn }: Props) {
+  const graph = project.draft;
+  const segment = graph.segments.find((item) => item.id === selected?.anchor?.segmentId);
+  return (
+    <div className="workspace-grid">
+      <div className="panel-stack">
+        <section className="panel" aria-labelledby="editor-heading">
+          <header className="panel-head"><div><p className="eyebrow">Draft editor</p><h2 id="editor-heading">Inspect a step</h2></div></header>
+          <label className="field step-picker">Step to edit
+            <select value={selected?.id ?? ""} data-testid="edit-node" onChange={(event) => onSelect(event.target.value)}>
+              {graph.nodes.map((node, index) => <option key={`${node.id}-${index}`} value={node.id}>{stepName(node.id)} · {node.kind}</option>)}
+            </select>
+          </label>
+          {selected && <>
+            <div className="step-evidence">
+              <span className="eyebrow">Source anchor {selected.anchor?.segmentId && <>· <code>{selected.anchor.segmentId}</code></>}</span>
+              <p lang={graph.sourceLanguage}>{segment
+                ? <SourceQuote text={segment.text} quote={selected.anchor?.quote} />
+                : selected.instruction || "Source anchor needed"}</p>
+              <span className="eyebrow">Learner instruction · {languageName(graph.targetLanguage)}</span>
+              <p lang={graph.targetLanguage}>{selected.translation || "Translation needed"}</p>
+            </div>
+            <CueEditor key={JSON.stringify([selected.id, selected.cueAnchor, selected.cue])} graph={graph} node={selected} onSave={onSaveCue} />
+            <TranslationEditor key={JSON.stringify([selected.id, selected.translation])} node={selected} language={graph.targetLanguage} onSave={onSaveTranslation} />
+          </>}
+        </section>
+        {project.reports.length > 0 && <section className="panel" aria-labelledby="reports-heading">
+          <header className="panel-head"><div><p className="eyebrow">Learner feedback</p><h2 id="reports-heading">Stuck reports</h2></div></header>
+          <ul className="reports">{project.reports.map((report, index) => {
+            const exists = graph.nodes.some((node) => node.id === report.nodeId);
+            return <li key={index}>
+              <span className="meta">v{report.version} · {stepName(report.nodeId)}</span><p>{report.message}</p>
+              <button type="button" className="text-button" data-testid={`edit-report-${index}`} disabled={!exists}
+                onClick={() => onSelect(report.nodeId)}>{exists ? "Edit reported step" : "Step absent from draft"} <Arrow /></button>
+            </li>;
+          })}</ul>
+        </section>}
+      </div>
+      <aside className="panel-stack" aria-label="Diagnostics and release checks">
+        <section className={`panel diagnostics ${issues.length ? "has-issues" : "checks-clear"}`} aria-labelledby="diagnostics-heading">
+          <header className="panel-head"><div><p className="eyebrow">Graph validator</p><h2 id="diagnostics-heading">Diagnostics</h2></div>
+            <span className="count-chip" data-testid="issue-count">{issues.length}</span></header>
+          {issues.length ? <ul className="issue-list">{issues.map((issue, index) => <li key={index}>
+            <div className="issue-code"><code>{issue.code}</code>{issue.nodeId && <span>{issue.nodeId}</span>}</div>
+            <p>{issue.message}</p>
+            <span className="meta">Field · {issue.field}</span>
+            {issue.nodeId && <button className="text-button" type="button" data-testid={`issue-${index}`}
+              onClick={() => onSelect(issue.nodeId!)}>Inspect step <Arrow /></button>}
+          </li>)}</ul> : <p className="no-issues">All structural checks pass.</p>}
+        </section>
+        <ReviewPanel project={project} onReview={onReview} onPublish={onPublish} onLearn={onLearn} />
+      </aside>
+    </div>
+  );
+}

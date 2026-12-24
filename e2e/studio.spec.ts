@@ -1,0 +1,47 @@
+import { test, expect } from "@playwright/test";
+
+test("repair a missing cue, release, report, and publish a revised lesson", async ({page})=>{
+  await page.goto("/");
+  await expect(page.getByRole("heading",{name:"Compile human expertise."})).toBeVisible();
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  await expect(page.getByTestId("issue-count")).toHaveText("1");
+  await expect(page.getByTestId("publish")).toBeDisabled();
+  await page.getByTestId("use-example").click();
+  await page.getByTestId("save-cue").click();
+  await expect(page.getByTestId("issue-count")).toHaveText("0");
+  await expect(page.getByTestId("publish")).toBeDisabled();
+  await page.getByTestId("review-source").click();
+  await expect(page.getByTestId("publish")).toBeDisabled();
+  await page.getByTestId("review-translation").click();
+  await page.getByTestId("publish").click();
+  await page.getByRole("button",{name:"Open v1 in Learn"}).click();
+  await expect(page.getByText("Release v1 · English")).toBeVisible();
+  await page.getByRole("button",{name:"Next step"}).click();
+  await page.getByRole("button",{name:"Next step"}).click();
+  await expect(page.getByRole("heading",{name:"Tuck",exact:true})).toBeVisible();
+  await page.getByTestId("stuck-note").fill("Which opening should I use?");
+  await page.getByRole("button",{name:"Send to teacher"}).click();
+  await page.getByRole("button",{name:"Inspect this step in Debug"}).click();
+  await expect(page.getByText("Which opening should I use?")).toBeVisible();
+  await page.getByTestId("source-cue").fill("താഴത്തെ മടക്കിന്റെ തുറന്ന അരിക് അല്പം ഉയർത്തുക.");
+  await page.getByTestId("learner-cue").fill("Lift the open edge slightly.");
+  await page.getByTestId("save-cue").click();
+  await expect(page.getByTestId("publish")).toBeDisabled();
+  await page.getByTestId("review-source").click();
+  await page.getByTestId("review-translation").click();
+  await page.getByTestId("publish").click();
+  await expect(page.getByRole("heading",{name:"v1 → v2"})).toBeVisible();
+  await expect(page.getByText("Changed: tuck", {exact:false})).toBeVisible();
+  await page.reload();
+  await page.getByRole("button",{name:/03 Learn/}).click();
+  await expect(page.getByText("Release v2 · English")).toBeVisible();
+});
+test("mobile viewport and local reset", async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  await expect(page.getByRole("heading",{name:"Source transcript"})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  await page.getByRole("button",{name:"Clear project"}).click();
+  await page.getByRole("button",{name:"Confirm reset"}).click();
+  await expect(page.getByRole("status")).toHaveText("Local project cleared.");
+});

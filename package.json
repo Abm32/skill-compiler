@@ -10,13 +10,23 @@
     "lint": "oxlint --deny-warnings .",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "build": "tsc -p tsconfig.engine.json"
+    "build": "next build",
+    "dev": "next dev",
+    "build:engine": "tsc -p tsconfig.engine.json",
+    "sarvam:operator": "node --import tsx scripts/sarvam-operator.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "^24.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "oxlint": "^1.0.0",
     "tsx": "^4.0.0",
     "typescript": "~5.9.3"
