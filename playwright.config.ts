@@ -7,5 +7,5 @@ export default defineConfig({
     browserName:"chromium",
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM_PATH ? {executablePath:process.env.PLAYWRIGHT_CHROMIUM_PATH} : {},
   },
-  webServer:{command:"python3 -m http.server 4173 --bind 127.0.0.1 --directory out",url:"http://127.0.0.1:4173",reuseExistingServer:!process.env.CI,timeout:20_000},
+  webServer:[{command:"python3 -m http.server 4173 --bind 127.0.0.1 --directory out",url:"http://127.0.0.1:4173",reuseExistingServer:!process.env.CI,timeout:20_000},{command:"node --import tsx e2e/mock-local.ts",url:"http://127.0.0.1:4174",reuseExistingServer:!process.env.CI,timeout:20_000}],
 });

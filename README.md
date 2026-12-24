@@ -6,6 +6,8 @@ The hackathon prototype explores one question. Can a fresh learner follow a corr
 
 ## Why ask for the cue?
 
+Read the [evidence-to-design rationale](docs/evidence.md): six primary studies, design implications, prior art, and the limits of our evidence.
+
 In one study of procedural instruction, interviewing experts about decisions brought out details they had omitted during free recall. That observation motivates asking the teacher what the learner should look for. [Sullivan et al., Academic Medicine](https://pubmed.ncbi.nlm.nih.gov/24667500/)
 
 Across 17 translation directions, a separate study found that negation could affect meaning in machine translation. A bilingual review of quantities, orientation and negation is part of the proposed release process. [Hossain et al., Findings of EMNLP](https://aclanthology.org/2020.findings-emnlp.345/)
@@ -30,7 +32,19 @@ Open the local development URL printed by Next.js. The studio works offline with
 
 The [paper-parcel pilot protocol](docs/learner-pilot.md) includes a predefined physical scoring rule, fair baseline and blank observation sheet.
 
-## Optional Sarvam operator
+## Private live studio (recommended for your own lesson)
+
+Configure your Sarvam key only in your terminal environment, then run:
+
+```sh
+npm ci
+npm run build
+npm run studio:local
+```
+
+Open the exact loopback URL printed by the operator (default http://127.0.0.1:4173). The Teach view now supports typed transcripts or locally recorded audio and explicit opt-in to Sarvam compilation. The Learn view can request spoken guidance for a reviewed step. The server listens only on loopback, rejects different hosts/origins, requires a local session cookie and consent, limits input bytes and provider calls, and never exposes the key in browser state. The public static demo uses offline practice only. Do not forward the local port, deploy this operator as a public service, or use it for safety-critical instruction.
+
+## Optional command-line Sarvam operator
 
 Use a local, trusted terminal with `SARVAM_API_KEY` configured as an environment variable. The operator calls Sarvam APIs only when explicitly invoked with `--consent`. Only use a recording or transcript you are authorized to send to Sarvam; cloud data retention depends on your workspace settings. Keep recording and project files outside the public repository. Do not put keys in `NEXT_PUBLIC_*` variables.
 
