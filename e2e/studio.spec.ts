@@ -5,6 +5,11 @@ test("repair a missing cue, release, report, and publish a revised lesson", asyn
   await expect(page.getByRole("heading",{name:"Compile human expertise."})).toBeVisible();
   await page.getByRole("button",{name:/02 Debug/}).click();
   await expect(page.getByTestId("issue-count")).toHaveText("1");
+  await expect(page.getByTestId("review-source")).toBeDisabled();
+  await expect(page.getByTestId("review-translation")).toBeDisabled();
+  await page.getByText("Compare all 6 steps").click();
+  await expect(page.getByTestId("review-choices-check")).toContainText("The top point is visible");
+  await page.getByText("Compare all 6 steps").click();
   await expect(page.getByTestId("publish")).toBeDisabled();
   await page.getByTestId("use-example").click();
   await page.getByTestId("save-cue").click();

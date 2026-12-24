@@ -88,6 +88,11 @@ function EvidenceComparison({ graph }: { graph: Graph }) {
               {node.cue && <p className="quote-caption" lang={graph.targetLanguage}>{node.cue}</p>}
             </div>
           </div>
+          {node.kind === "choice" && <div className="quote-caption" data-testid={`review-choices-${node.id}`}>
+            <p className="eyebrow">Review branch conditions</p>
+            <ul>{graph.edges.filter(edge=>edge.from===node.id).map((edge,i)=>
+              <li key={i}>{edge.label || "(missing condition)"} <Arrow/> {stepName(edge.to)}</li>)}</ul>
+          </div>}
         </li>)}
       </ol>
     </details>
@@ -96,18 +101,19 @@ function EvidenceComparison({ graph }: { graph: Graph }) {
 
 function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "project" | "onReview" | "onPublish" | "onLearn">) {
   const issues = releaseIssues(project);
+  const structuralBlockers = issues.some(issue => !["SOURCE_REVIEW_REQUIRED", "TRANSLATION_REVIEW_REQUIRED", "ALREADY_RELEASED"].includes(issue.code));
   const latest = project.releases[project.releases.length - 1];
   const version = (latest?.version ?? 0) + 1;
   return (
     <section className="panel review-panel" aria-labelledby="review-heading">
       <header className="panel-head"><div><p className="eyebrow">Human review</p><h2 id="review-heading">Release checks</h2></div></header>
-      <p className="field-note">Check the source anchors and compare each translated step, including quantities, direction, and negation. Each decision applies to this draft revision.</p>
+      <p className="field-note">Check the source anchors and compare each translated step, including quantities, direction, negation and branch conditions. Each decision applies to this draft revision.</p>
       <EvidenceComparison graph={project.draft} />
       <div className="review-actions">
         <div><p>Teacher’s source</p><button type="button" data-testid="review-source" className="btn secondary"
-          disabled={!!project.review.source} onClick={() => onReview("source")}>{project.review.source ? "Source verified" : "Verify source"}</button></div>
+          disabled={structuralBlockers || !!project.review.source} onClick={() => onReview("source")}>{project.review.source ? "Source verified" : "Verify source"}</button></div>
         <div><p>Learner translation</p><button type="button" data-testid="review-translation" className="btn secondary"
-          disabled={!!project.review.translation} onClick={() => onReview("translation")}>{project.review.translation ? "Translation verified" : "Verify translation"}</button></div>
+          disabled={structuralBlockers || !!project.review.translation} onClick={() => onReview("translation")}>{project.review.translation ? "Translation verified" : "Verify translation"}</button></div>
       </div>
       <div className="publish-box">
         {issues.length > 0 && <ul className="blocker-list" aria-label="Release blockers">
