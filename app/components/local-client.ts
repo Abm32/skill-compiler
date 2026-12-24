@@ -15,9 +15,9 @@ export function useLocalOperator(){
   useEffect(()=>{void refresh();},[]);
   return {status,refresh};
 }
-export async function localRequest(kind:"compile"|"speak",body:unknown):Promise<Response>{
+export async function localRequest(kind:"compile"|"speak",body:unknown,signal?:AbortSignal):Promise<Response>{
   if(location.hostname!=="127.0.0.1"||location.protocol!=="http:")throw new Error("Live requests are available only from the private local operator.");
-  const res=await fetch("/api/operator/"+kind,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(body),redirect:"error"});
+  const res=await fetch("/api/operator/"+kind,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(body),redirect:"error",signal});
   if(!res.ok){
     const e=await res.json().catch(()=>({error:"Local operator request failed."})) as {error?:string};
     throw new Error(e.error??"Local operator request failed.");

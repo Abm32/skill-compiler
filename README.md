@@ -28,7 +28,7 @@ npm run dev
 
 Open the local development URL printed by Next.js. The studio works offline with a synthetic paper parcel lesson. Select the highlighted missing cue, repair it using a teacher's exact clarification, review the source and translation, and publish a release. In Learn, navigate the steps or report a question. Revise and publish a second version to see its change history. JSON imports always become unreviewed drafts; local history is kept in browser storage until cleared.
 
-`npm run build` creates a static export in `out/`. Serve it locally with `python3 -m http.server 4173 --bind 127.0.0.1 --directory out`. No key or recording is uploaded by the studio. A downloaded clip remains local.
+`npm run build` creates a static export in `out/`. Serve it locally with `python3 -m http.server 4173 --bind 127.0.0.1 --directory out`. The offline static studio does not upload a key or recording. A downloaded clip remains local.
 
 The [paper-parcel pilot protocol](docs/learner-pilot.md) includes a predefined physical scoring rule, fair baseline and blank observation sheet.
 
@@ -42,7 +42,7 @@ npm run build
 npm run studio:local
 ```
 
-Open the exact loopback URL printed by the operator (default http://127.0.0.1:4173). The Teach view now supports typed transcripts or locally recorded audio and explicit opt-in to Sarvam compilation. The Learn view can request spoken guidance for a reviewed step. The server listens only on loopback, rejects different hosts/origins, requires a local session cookie and consent, limits input bytes and provider calls, and never exposes the key in browser state. The public static demo uses offline practice only. Do not forward the local port, deploy this operator as a public service, or use it for safety-critical instruction.
+Open the exact loopback URL printed by the operator (default http://127.0.0.1:4173). The Teach view now supports typed transcripts or locally recorded audio and explicit opt-in to Sarvam compilation. The Learn view can request spoken guidance for a reviewed step. The server listens only on loopback, rejects different hosts/origins, requires a local session cookie and consent, limits input bytes and provider calls, and never exposes the key in browser state. The public static demo uses offline practice only. Clearing or replacing a project discards unsent inputs and prevents late responses from replacing it. Cancelling a request locally does not retract data already transmitted to Sarvam. Do not forward the local port, deploy this operator as a public service, or use it for safety-critical instruction.
 
 ## Optional command-line Sarvam operator
 

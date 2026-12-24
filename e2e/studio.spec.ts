@@ -83,3 +83,65 @@ test("local recording file selection clears consent and compiles through the moc
   await page.getByTestId("compile-live").click();
   await expect(page.getByRole("heading",{name:"Compiled audio test lesson"})).toBeVisible();
 });
+
+test("clearing the studio also discards unsubmitted transcript and consent",async({page})=>{
+  await page.goto("http://127.0.0.1:4174/");
+  await expect(page.getByText("Local operator ready")).toBeVisible();
+  const input=page.getByTestId("live-transcript");
+  const consent=page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.");
+  await input.fill("Private synthetic draft that must be discarded.");
+  await consent.check();
+  await page.getByRole("button",{name:"Clear project"}).click();
+  await page.getByRole("button",{name:"Confirm reset"}).click();
+  await expect(input).toHaveValue("");
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByTestId("compile-live")).toBeDisabled();
+  await expect(page.getByText("Local project cleared.",{exact:true})).toBeVisible();
+});
+
+for(const exit of ["reset","navigate","cancel"] as const) test(`a pending compiler response cannot replace the studio after ${exit}`,async({page})=>{
+  await page.goto("http://127.0.0.1:4174/");
+  await expect(page.getByText("Local operator ready")).toBeVisible();
+  let responseReady!:()=>void;
+  let releaseResponse!:()=>void;
+  let routeFinished!:()=>void;
+  const ready=new Promise<void>(resolve=>{responseReady=resolve;});
+  const gate=new Promise<void>(resolve=>{releaseResponse=resolve;});
+  const finished=new Promise<void>(resolve=>{routeFinished=resolve;});
+  await page.route("**/api/operator/compile",async route=>{
+    try {
+      const response=await route.fetch();
+      expect(response.ok()).toBeTruthy();
+      responseReady();
+      await gate;
+      // An aborted client request may not accept fulfillment. The mock provider
+      // has already returned a real successful response either way.
+      await route.fulfill({response}).catch(()=>undefined);
+    } finally {routeFinished();}
+  });
+  try {
+    await page.getByTestId("live-transcript").fill("Synthetic explanation.");
+    await page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.").check();
+    await page.getByTestId("compile-live").click();
+    await ready;
+    await expect(page.getByTestId("live-transcript")).toBeDisabled();
+    if(exit==="reset"){
+      await page.getByRole("button",{name:"Clear project"}).click();
+      await page.getByRole("button",{name:"Confirm reset"}).click();
+      await expect(page.getByTestId("live-transcript")).toHaveValue("");
+    }else if(exit==="navigate") await page.getByRole("button",{name:/02 Debug/}).click();
+    else {
+      await page.getByRole("button",{name:"Cancel compilation"}).click();
+      await expect(page.getByText("Cancelled locally. Data already sent may still be processed by Sarvam.",{exact:true})).toBeVisible();
+      await expect(page.getByTestId("live-transcript")).toHaveValue("Synthetic explanation.");
+      await expect(page.getByTestId("compile-live")).toBeDisabled();
+    }
+    releaseResponse();
+    await finished;
+    await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Compiled test lesson"})).toHaveCount(0);
+    await expect(page.getByRole("heading",{name:exit==="navigate"?"Inspect a step":"Source transcript"})).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
+  } finally {releaseResponse();}
+});
