@@ -14,7 +14,8 @@
     "dev": "next dev",
     "build:engine": "tsc -p tsconfig.engine.json",
     "sarvam:operator": "node --import tsx scripts/sarvam-operator.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "studio:local": "node --import tsx scripts/local-studio.ts"
   },
   "dependencies": {
     "next": "16.5.3",

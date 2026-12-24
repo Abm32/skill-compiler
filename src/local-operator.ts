@@ -1,0 +1,119 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { readFile, realpath, stat } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { extname, resolve, sep } from "node:path";
+import { Buffer } from "node:buffer";
+import { z } from "zod";
+import { OperatorError, maxClipBytes, maxTranscriptChars, type Sarvam } from "./sarvam.ts";
+
+export type LocalProvider = Pick<Sarvam,"draft"|"speak">;
+const maxBodyBytes=1_600_000;
+const jsonType="application/json; charset=utf-8";
+const cookieName="skill_local_session";
+const mediaTypes:Record<string,string>={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":jsonType,".txt":"text/plain; charset=utf-8",".woff":"font/woff",".woff2":"font/woff2",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon",".jpg":"image/jpeg",".webp":"image/webp"};
+const sourceFields={consent:z.literal(true),sourceLanguage:z.string().max(16),targetLanguage:z.string().max(16)};
+const compileBody=z.union([
+  z.strictObject({...sourceFields,transcript:z.string().trim().min(1).max(maxTranscriptChars)}),
+  z.strictObject({...sourceFields,wavBase64:z.string().min(4).max(Math.ceil(maxClipBytes/3)*4).regex(/^[A-Za-z0-9+/]+={0,2}$/u)}),
+]);
+const speakBody=z.strictObject({consent:z.literal(true),release:z.unknown(),nodeId:z.string().min(1).max(64)});
+
+class RequestError extends Error {constructor(readonly status:number,message:string){super(message);}}
+function fail(status:number,message:string):never {throw new RequestError(status,message);}
+function secureHeaders(res:ServerResponse) {
+  res.setHeader("X-Content-Type-Options","nosniff");
+  res.setHeader("Referrer-Policy","no-referrer");
+  res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader("Permissions-Policy","microphone=(self), camera=(), geolocation=()");
+  res.setHeader("Cache-Control","no-store");
+}
+function sendJson(res:ServerResponse,status:number,value:unknown) {
+  res.statusCode=status;res.setHeader("Content-Type",jsonType);res.end(JSON.stringify(value));
+}
+function sessionMatches(header:string|undefined,token:string) {
+  const candidate=header?.split(";").map(x=>x.trim()).find(x=>x.startsWith(cookieName+"="))?.slice(cookieName.length+1);
+  if(!candidate||candidate.length!==token.length)return false;
+  const bytes=Buffer.from(candidate),expected=Buffer.from(token);
+  return bytes.length===expected.length&&timingSafeEqual(bytes,expected);
+}
+async function readJson(req:IncomingMessage):Promise<unknown> {
+  if(!req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase().match(/^application\/json$/))fail(415,"Send JSON only.");
+  const stated=req.headers["content-length"];
+  if(stated&&(!/^\d+$/.test(stated)||Number(stated)>maxBodyBytes))fail(413,"Request is too large.");
+  const chunks:Buffer[]=[];let total=0;
+  for await(const chunk of req){const bytes=Buffer.from(chunk);total+=bytes.length;if(total>maxBodyBytes)fail(413,"Request is too large.");chunks.push(bytes);}
+  try{return JSON.parse(Buffer.concat(chunks,total).toString("utf8")) as unknown;}
+  catch{fail(400,"Invalid JSON.");}
+}
+export function createLocalOperator(options:{origin:string;staticDir:string;provider?:LocalProvider;maxCalls?:number;cooldownMs?:number;now?:()=>number}) {
+  const expected=new URL(options.origin);
+  if(expected.protocol!=="http:"||expected.hostname!=="127.0.0.1"||!expected.port||expected.pathname!=="/"||expected.username||expected.password||expected.search||expected.hash)throw new Error("Local operator origin must be explicit loopback HTTP.");
+  const token=randomBytes(32).toString("base64url");
+  const now=options.now??Date.now;
+  const maxCalls=options.maxCalls??12;
+  const cooldown=options.cooldownMs??1500;
+  let calls=0,busy=false,last=Number.NEGATIVE_INFINITY;
+  return async function handler(req:IncomingMessage,res:ServerResponse):Promise<void> {
+    secureHeaders(res);
+    try {
+      if(req.headers.host!==expected.host)fail(403,"Invalid local host.");
+      const address=req.socket.remoteAddress;
+      if(address!=="127.0.0.1"&&address!=="::ffff:127.0.0.1")fail(403,"Loopback requests only.");
+      if(req.headers["sec-fetch-site"]&& !["same-origin","none"].includes(req.headers["sec-fetch-site"]))fail(403,"Cross-origin request refused.");
+      const url=new URL(req.url??"/",expected.origin);
+      if(url.origin!==expected.origin)fail(403,"Invalid request origin.");
+      if(req.method==="GET"&&url.pathname==="/api/operator/status") {
+        if(!sessionMatches(req.headers.cookie,token))fail(403,"Open the local studio first.");
+        sendJson(res,200,{available:true,configured:!!options.provider,remaining:Math.max(0,maxCalls-calls)});return;
+      }
+      if(url.pathname.startsWith("/api/")) {
+        if(req.method!=="POST"||!["/api/operator/compile","/api/operator/speak"].includes(url.pathname))fail(404,"Unknown local operation.");
+        if(req.headers.origin!==expected.origin||!sessionMatches(req.headers.cookie,token))fail(403,"Local session or origin check failed.");
+        if(!options.provider)fail(503,"Configure SARVAM_API_KEY on the local operator and restart it.");
+        const body=await readJson(req);
+        let operation:()=>Promise<unknown>;
+        const compile=url.pathname.endsWith("/compile");
+        if(compile) {
+          const parsed=compileBody.safeParse(body);if(!parsed.success)fail(400,"Consent and a bounded source are required.");
+          const data=parsed.data;
+          const source:{transcript:string}|{clip:Uint8Array}="transcript" in data?{transcript:data.transcript}:{clip:new Uint8Array(Buffer.from(data.wavBase64,"base64"))};
+          if("clip" in source&&source.clip.byteLength>maxClipBytes)fail(413,"Audio is too large.");
+          operation=()=>options.provider!.draft({...source,sourceLanguage:data.sourceLanguage,targetLanguage:data.targetLanguage});
+        } else {
+          const parsed=speakBody.safeParse(body);if(!parsed.success)fail(400,"Consent, release and step are required.");
+          operation=()=>options.provider!.speak(parsed.data.release,parsed.data.nodeId);
+        }
+        if(busy||calls>=maxCalls||now()-last<cooldown)fail(429,"Local request limit reached. Wait before retrying, or restart the operator when ready.");
+        busy=true;calls++;last=now();
+        try {
+          const result=await operation();
+          if(compile){sendJson(res,200,result);}
+          else {
+            if(!Buffer.isBuffer(result))fail(502,"Unexpected speech response.");
+            res.statusCode=200;res.setHeader("Content-Type","audio/wav");res.end(result);
+          }
+        }finally{busy=false;}
+        return;
+      }
+      if(req.method!=="GET"&&req.method!=="HEAD")fail(405,"Method not allowed.");
+      const path=decodeURIComponent(url.pathname);
+      if(path.includes("\\")||path.includes("\0"))fail(400,"Invalid path.");
+      const staticRoot=await realpath(options.staticDir);
+      const requested=resolve(staticRoot,"."+ (path==="/"?"/index.html":path));
+      if(!requested.startsWith(staticRoot+sep))fail(404,"Not found.");
+      let file:string;
+      try{file=await realpath(requested);}catch{fail(404,"Not found.");}
+      if(!file.startsWith(staticRoot+sep)||!mediaTypes[extname(file)])fail(404,"Not found.");
+      const info=await stat(file);if(!info.isFile()||info.size>40_000_000)fail(404,"Not found.");
+      if(path==="/"||path==="/index.html")res.setHeader("Set-Cookie",cookieName+"="+token+"; Path=/; HttpOnly; SameSite=Strict");
+      res.statusCode=200;res.setHeader("Content-Type",mediaTypes[extname(file)]!);
+      if(req.method==="HEAD"){res.end();return;}
+      res.end(await readFile(file));
+    } catch(e) {
+      if(res.headersSent){res.end();return;}
+      if(e instanceof RequestError)sendJson(res,e.status,{error:e.message});
+      else if(e instanceof OperatorError)sendJson(res,422,{error:e.message});
+      else sendJson(res,500,{error:"Local operator request failed."});
+    }
+  };
+}
