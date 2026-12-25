@@ -6,19 +6,25 @@ import { Buffer } from "node:buffer";
 import { OperatorError, compileBody, maxClipBytes, speakBody, type LocalProvider } from "./sarvam.ts";
 import type { LabsOperator } from "./labs/operator.ts";
 import { LabError } from "./labs/transport.ts";
+import { voiceCheckinConsent, voiceCheckinConsentHeader } from "./labs/voice-checkin.ts";
+import { VoiceCheckinError, type VoiceCheckin } from "./labs/voice-checkin-address.ts";
 
 export type { LocalProvider };
 const maxBodyBytes=1_600_000;
 const jsonType="application/json; charset=utf-8";
 const cookieName="skill_local_session";
+// The path the voice SDK requests when its baseUrl is /api/operator/voice/. The IDs in it are placeholders and are ignored.
+const voiceRoute=/^\/api\/operator\/voice\/orgs\/[^/]+\/workspaces\/[^/]+\/apps\/[^/]+\/url$/u;
 const mediaTypes:Record<string,string>={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":jsonType,".txt":"text/plain; charset=utf-8",".woff":"font/woff",".woff2":"font/woff2",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon",".jpg":"image/jpeg",".webp":"image/webp"};
 
 class RequestError extends Error {constructor(readonly status:number,message:string){super(message);}}
 function fail(status:number,message:string):never {throw new RequestError(status,message);}
-function secureHeaders(res:ServerResponse) {
+// With a voice check-in configured, pages may also open the signed wss: address on a sarvam.ai
+// subdomain (the only kind the operator hands out) and load the voice SDK's audio worklet from a blob: URL.
+function secureHeaders(res:ServerResponse,voice:boolean) {
   res.setHeader("X-Content-Type-Options","nosniff");
   res.setHeader("Referrer-Policy","no-referrer");
-  res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'"+(voice?" blob:":"")+"; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'"+(voice?" wss://*.sarvam.ai":"")+"; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
   res.setHeader("Permissions-Policy","microphone=(self), camera=(), geolocation=()");
   res.setHeader("Cache-Control","no-store");
 }
@@ -40,7 +46,8 @@ async function readJson(req:IncomingMessage):Promise<unknown> {
   try{return JSON.parse(Buffer.concat(chunks,total).toString("utf8")) as unknown;}
   catch{fail(400,"Invalid JSON.");}
 }
-export function createLocalOperator(options:{origin:string;staticDir:string;provider?:LocalProvider;labs?:LabsOperator;maxCalls?:number;cooldownMs?:number;now?:()=>number}) {
+/** voice: issues signed voice check-in addresses (the five SARVAM_VOICE_* variables). */
+export function createLocalOperator(options:{origin:string;staticDir:string;provider?:LocalProvider;labs?:LabsOperator;voice?:VoiceCheckin;maxCalls?:number;cooldownMs?:number;now?:()=>number}) {
   const expected=new URL(options.origin);
   if(expected.protocol!=="http:"||expected.hostname!=="127.0.0.1"||!expected.port||expected.pathname!=="/"||expected.username||expected.password||expected.search||expected.hash)throw new Error("Local operator origin must be explicit loopback HTTP.");
   const token=randomBytes(32).toString("base64url");
@@ -48,8 +55,9 @@ export function createLocalOperator(options:{origin:string;staticDir:string;prov
   const maxCalls=options.maxCalls??12;
   const cooldown=options.cooldownMs??1500;
   let calls=0,busy=false,last=Number.NEGATIVE_INFINITY;
+  const voiceCheckin=options.voice?"available":"not_configured";
   return async function handler(req:IncomingMessage,res:ServerResponse):Promise<void> {
-    secureHeaders(res);
+    secureHeaders(res,!!options.voice);
     try {
       if(req.headers.host!==expected.host)fail(403,"Invalid local host.");
       const address=req.socket.remoteAddress;
@@ -59,11 +67,21 @@ export function createLocalOperator(options:{origin:string;staticDir:string;prov
       if(url.origin!==expected.origin)fail(403,"Invalid request origin.");
       if(req.method==="GET"&&url.pathname==="/api/operator/status") {
         if(!sessionMatches(req.headers.cookie,token))fail(403,"Open the local studio first.");
-        sendJson(res,200,{available:true,configured:!!options.provider,remaining:Math.max(0,maxCalls-calls)});return;
+        sendJson(res,200,{available:true,configured:!!options.provider,remaining:Math.max(0,maxCalls-calls),voiceCheckin});return;
       }
       if(req.method==="GET"&&url.pathname==="/api/operator/lab-status") {
         if(!sessionMatches(req.headers.cookie,token))fail(403,"Open the local studio first.");
-        sendJson(res,200,{available:true,configured:!!options.labs,remaining:Math.max(0,maxCalls-calls)});return;
+        sendJson(res,200,{available:true,configured:!!options.labs,remaining:Math.max(0,maxCalls-calls),voiceCheckin});return;
+      }
+      if(req.method==="GET"&&voiceRoute.test(url.pathname)) {
+        // A same-origin GET carries no Origin header, so the gate is the session cookie, a same-origin
+        // fetch and a header that a cross-site page cannot set without a preflight this server never answers.
+        const site=req.headers["sec-fetch-site"];
+        if(!sessionMatches(req.headers.cookie,token)||(req.headers.origin&&req.headers.origin!==expected.origin)||(site&&site!=="same-origin"))fail(403,"Local session or origin check failed.");
+        if(req.headers[voiceCheckinConsentHeader.toLowerCase()]!==voiceCheckinConsent)fail(400,"Explicit consent to a voice check-in is required.");
+        if(!options.voice)fail(503,"Configure the five SARVAM_VOICE_* variables on the local operator and restart it.");
+        // Path IDs, query values and every other request header are ignored: the address comes from server configuration alone.
+        sendJson(res,200,await options.voice());return;
       }
       if(url.pathname.startsWith("/api/")) {
         if(req.method!=="POST"||!["/api/operator/compile","/api/operator/speak","/api/operator/lab"].includes(url.pathname))fail(404,"Unknown local operation.");
@@ -115,6 +133,7 @@ export function createLocalOperator(options:{origin:string;staticDir:string;prov
     } catch(e) {
       if(res.headersSent){res.end();return;}
       if(e instanceof RequestError)sendJson(res,e.status,{error:e.message});
+      else if(e instanceof VoiceCheckinError){if(e.retryAfter)res.setHeader("X-Retry-After",String(e.retryAfter));sendJson(res,e.status,{error:e.message});}
       else if(e instanceof OperatorError||e instanceof LabError)sendJson(res,422,{error:e.message});
       else sendJson(res,500,{error:"Local operator request failed."});
     }

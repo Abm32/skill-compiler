@@ -59,7 +59,7 @@ test("private loopback lab API is cookie/origin/consent gated, no key or externa
     assert.match(root.headers.get("set-cookie")!,/HttpOnly/);
     assert.equal((await fetch(origin+"/api/operator/lab-status")).status,403);
     const status=await fetch(origin+"/api/operator/lab-status",{headers:{cookie}});
-    assert.deepEqual(await status.json(),{available:true,configured:true,remaining:1});
+    assert.deepEqual(await status.json(),{available:true,configured:true,remaining:1,voiceCheckin:"not_configured"});
     const post=(body:unknown,headers:Record<string,string>={})=>fetch(origin+"/api/operator/lab",{method:"POST",headers:{"content-type":"application/json",cookie,origin,...headers},body:JSON.stringify(body)});
     assert.equal((await post({consent:true},{origin:"https://evil.example"})).status,403);
     assert.equal((await post({consent:true},{cookie:""})).status,403);
