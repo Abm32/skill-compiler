@@ -84,8 +84,18 @@ async function capture() {
     await expect(page.getByText(secondCue, { exact: true })).toBeVisible();
     await shot(page, "TRANSFER  ·  v2 presents the repaired explanation to the next learner.\nSoftware behavior verified; a real physical learner trial is still needed.", ".learn-controls");
 
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.locator(".learning-card").evaluate(element => element.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: output + "/mobile-learn.png", animations: "disabled" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     await page.getByRole("button", { name: /01 Teach/ }).click();
     await shot(page, "SARVAM  ·  Saaras transcribes, 105B proposes, Translate localizes, Bulbul speaks.\nAll four passed separate live synthetic smoke checks. This walkthrough is offline.");
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.locator(".map-panel").evaluate(element => element.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: output + "/mobile-map.png", animations: "disabled" });
     await context.close();
   } finally {
     await browser.close();

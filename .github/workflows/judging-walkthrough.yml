@@ -2,6 +2,8 @@ name: Judging walkthrough
 on:
   pull_request:
     paths:
+      - app/**
+      - src/map-layout.ts
       - scripts/capture-demo.ts
       - .github/workflows/judging-walkthrough.yml
   workflow_dispatch:
@@ -50,5 +52,6 @@ jobs:
             test-results/judging-walkthrough/skill-compiler-walkthrough.mp4
             test-results/judging-walkthrough/manifest.json
             test-results/judging-walkthrough/frame-*.png
+            test-results/judging-walkthrough/mobile-*.png
           if-no-files-found: error
           retention-days: 14
