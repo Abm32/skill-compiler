@@ -31,7 +31,7 @@ export default function ProcedureMap({ graph, selected, issues, onSelect }: Prop
             title={node.id} onClick={() => onSelect(node.id)}
             style={{ left: position.x / layout.width * 100 + "%", top: position.y, width: layout.nodeWidth / layout.width * 100 + "%", height: layout.nodeHeight }}>
             <KindMark kind={node.kind} />
-            <span className="graph-node-copy"><span className="graph-node-title">{stepName(node.id)}</span><span className="step-kind">{node.kind}{hasIssue ? " · needs review" : ""}</span></span>
+            <span className="graph-node-copy"><span className="graph-node-title">{stepName(node.id)}</span><span className="step-kind">{hasIssue ? "Needs review" : node.kind}</span></span>
             {hasIssue && <span className="issue-dot" aria-hidden="true">!</span>}
           </button>;
         })}
