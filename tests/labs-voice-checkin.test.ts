@@ -245,6 +245,13 @@ test("voice transcript helper keeps only the learner's words, collapsed and capp
     {role:"user",content:"\tthe top point goes under."},
     {role:"assistant",content:"ignored role"}, {role:"user",content:42}, {role:"user",content:""},
   ]),"I can't tell which flap the top point goes under.");
+  // The order a real session produced: the agent answered a half-finished sentence, then Sarvam sent the whole of it.
+  assert.equal(learnerWordsFromTranscript([
+    {role:"user",content:"I am stuck on the 2nd step."},
+    {role:"bot",content:"Are you having trouble with the fold, the tuck, or the check?"},
+    {role:"user",content:"I am stuck on the 2nd step. I cannot tell which flap goes under the other one."},
+    {role:"bot",content:"So you are not sure which flap goes under."},
+  ]),"I am stuck on the 2nd step. I cannot tell which flap goes under the other one.");
   for(const silent of [[],[{role:"bot",content:"Hello?"}],[{role:"user",content:" \n\t "}]])assert.equal(learnerWordsFromTranscript(silent),"");
   const long=learnerWordsFromTranscript([{role:"user",content:"മടക്ക് ".repeat(200)},{role:"bot",content:"x"}]);
   assert.ok(long.length<=maxReportChars&&long.length>maxReportChars-10);

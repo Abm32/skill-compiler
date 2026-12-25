@@ -21,8 +21,11 @@ export type VoiceCheckinAvailability = "available"|"not_configured"|"refused";
  * agent's lines are never included. Returns "" when the learner said nothing usable.
  */
 export function learnerWordsFromTranscript(messages:readonly {role:string; content:unknown}[]):string {
-  return messages.flatMap(message=>message.role==="user"&&typeof message.content==="string"?[message.content]:[])
-    .join(" ").replace(/[\p{Cc}\s]+/gu," ").trim()
+  const lines=messages.flatMap(message=>message.role==="user"&&typeof message.content==="string"?[message.content.replace(/[\p{Cc}\s]+/gu," ").trim()]:[])
+    .filter(Boolean);
+  // When the agent answers before the learner has finished, Sarvam sends the cut-off line again at
+  // the start of the next one (seen in a real session). Keep the fuller line only.
+  return lines.filter((line,index)=>!lines[index+1]?.startsWith(line)).join(" ")
     // Cut on the report limit without leaving half of a surrogate pair.
     .slice(0,maxReportChars).replace(/[\uD800-\uDBFF]$/u,"").trim();
 }
