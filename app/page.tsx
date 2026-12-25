@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import Teach from "./components/Teach";
 import Debug from "./components/Debug";
 import Learn from "./components/Learn";
-import { downloadText, type Mode } from "./components/common";
+import { Arrow, downloadText, languageName, type Mode } from "./components/common";
 import { diffGraphs, validateGraph } from "../src/graph";
 import {createProject,editCue,editTranslation,exportDraft,exportRelease,importDraft,publish,reportStuck,restoreProject,reviewDraft,type Project} from "../src/project";
 
@@ -73,20 +73,37 @@ export default function Home() {
   }
   return <main className="studio">
     <header className="masthead">
-      <div><p className="eyebrow brand">SKILL COMPILER / STUDIO 01</p><h1>Compile human expertise.</h1><p className="subtitle">Debug it. Pass it on.</p></div>
-      <div className="badge">LOCAL STUDIO<br/><small>Research prototype</small></div>
+      <div className="brand-lockup">
+        <span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M8 8h16M8 8v16M24 8v16M8 24h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><circle cx="8" cy="8" r="3.7" fill="currentColor"/><circle cx="24" cy="8" r="3.7" fill="currentColor"/><circle cx="8" cy="24" r="3.7" fill="currentColor"/><circle cx="24" cy="24" r="3.7" fill="currentColor"/></svg></span>
+        <div><p className="wordmark">Skill Compiler<span>.</span></p><p className="brand-description">Knowledge, made teachable.</p></div>
+      </div>
+      <div className="header-meta"><span className="workspace-badge"><i/> Local workspace</span><a href="https://github.com/Abm32/skill-compiler" className="header-link">GitHub <Arrow/></a></div>
     </header>
+    <section className="hero">
+      <div><p className="eyebrow hero-label">Lesson studio <span>/</span> Research prototype</p><h1>Compile human expertise.</h1><p className="subtitle">Turn a missing instruction into a reviewed, reusable lesson.</p></div>
+      <div className="hero-summary"><span className="hero-tag">LANGUAGE PAIR</span><strong>{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</strong><span className="meta">Source-linked · Review before release</span></div>
+    </section>
     <section className="project-bar">
-      <div><span className="eyebrow">Working lesson</span><h2>{project.draft.title||"Untitled lesson"}</h2><p className="field-note">{issues.length} graph {issues.length===1?"diagnostic":"diagnostics"} · {project.releases.length} releases</p></div>
+      <div className="project-title"><p className="eyebrow">Current lesson</p><h2>{project.draft.title||"Untitled lesson"}</h2>
+        <div className="project-status"><span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"diagnostic":"diagnostics"}` : "No structural findings"}</span><span className="status-pill">{project.releases.length} {project.releases.length===1?"release":"releases"}</span></div>
+      </div>
       <div className="project-actions"><label className="btn secondary file-button">Import JSON<input type="file" accept=".json,application/json" onChange={loadFile}/></label><button className="btn secondary" onClick={()=>downloadText(exportDraft(project),"skill-draft.json")}>Export draft</button><button className="text-button" onClick={()=>setConfirmReset(!confirmReset)}>Clear project</button></div>
     </section>
     {confirmReset&&<div className="notice" role="alert">Discard local history, unsent input and recordings, and restore the synthetic sample? <button className="btn secondary" onClick={()=>replaceStudio(createProject(),"tuck","Local project cleared.")}>Confirm reset</button><button className="btn secondary" onClick={()=>setConfirmReset(false)}>Cancel</button></div>}
-    <nav className="tabs" aria-label="Studio stages">{(["Teach","Debug","Learn"] as Mode[]).map((stage,i)=><button key={stage} aria-current={mode===stage?"page":undefined} onClick={()=>{navigate(stage);if(stage==="Learn"&&!version)setVersion(latest?.version??0);}} className={mode===stage?"active":""}><span>0{i+1}</span> {stage}</button>)}</nav>
+    <nav className="tabs" aria-label="Studio stages">
+      {([
+        {stage:"Teach",detail:"Capture and map the source"},
+        {stage:"Debug",detail:"Repair and review the draft"},
+        {stage:"Learn",detail:"Follow a reviewed release"},
+      ] as {stage:Mode;detail:string}[]).map(({stage,detail},i)=><button key={stage} aria-label={`0${i+1} ${stage}`} aria-current={mode===stage?"page":undefined} onClick={()=>{navigate(stage);if(stage==="Learn"&&!version)setVersion(latest?.version??0);}} className={mode===stage?"active":""}>
+        <span className="stage-index">0{i+1}</span><span className="stage-copy"><strong>{stage}</strong><small>{detail}</small></span><span className="stage-arrow" aria-hidden="true">→</span>
+      </button>)}
+    </nav>
     {notice&&<p role="status" className="notice">{notice}</p>}
     {mode==="Teach"&&<Teach key={studioEpoch} graph={project.draft} selected={node} issues={issues} onSelect={setSelected} onDebug={openDebug} onDraft={acceptOperatorDraft}/>}
     {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{change(p=>editCue(p,id,s,t),"Clarification saved. Review this revision again.");}} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Translation updated. Review this revision again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind),"Local review recorded for this revision.");}} onPublish={()=>{if(change(p=>publish(p),"Reviewed release published.")){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
     {mode==="Learn"&&<Learn project={project} version={version} onVersion={setVersion} onReport={(v,id,message)=>{change(p=>reportStuck(p,v,id,message),"Question saved against release v"+v+".");}} onDebug={openDebug} onExport={v=>downloadText(exportRelease(project,v),"skill-release-v"+v+".json")}/>}
     {diff&&<section className="panel version-diff"><p className="eyebrow">Version history</p><h2>v{previous!.version} → v{latest!.version}</h2><p>Changed: {diff.changed.join(", ")||"None"} · Added: {diff.added.join(", ")||"None"} · Removed: {diff.removed.join(", ")||"None"}</p></section>}
-    <footer>Demonstration uses synthetic lesson data. Review is a local attestation, not proof of identity or skill completeness. Recording does not send data automatically.</footer>
+    <footer><strong>Skill Compiler · Research prototype</strong><p>Sample data is synthetic. Review is a local attestation, not proof of identity or skill completeness. Recording does not send data automatically.</p></footer>
   </main>;
 }
