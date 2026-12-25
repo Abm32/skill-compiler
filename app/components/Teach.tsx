@@ -16,6 +16,8 @@ type Props = {
 export default function Teach({ graph, selected, issues, onSelect, onDebug, onDraft }: Props) {
   const source = languageName(graph.sourceLanguage);
   const target = languageName(graph.targetLanguage);
+  const anchors = graph.segments.filter(segment => segment.id === selected?.anchor?.segmentId);
+  const exactSource = selected?.anchor?.quote.trim() && anchors.length === 1 && anchors[0]!.text.includes(selected.anchor.quote) ? selected.anchor.quote : null;
   return (
     <div className="workspace-grid teach-grid">
       <aside className="panel-stack map-column" aria-label="Procedure map">
@@ -24,9 +26,10 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug, onDr
       </aside>
       <div className="panel-stack">
         {selected && <section className="panel selected-panel" aria-labelledby="selected-heading">
-          <p className="eyebrow">Step preview · {target}</p>
+          <p className="eyebrow">Selected step · {target}</p>
           <h2 id="selected-heading">{stepName(selected.id)}</h2>
           <p className="instruction-preview" lang={graph.targetLanguage}>{selected.translation || "Translation needed"}</p>
+          <div className="preview-source"><span className="eyebrow">{source} · source phrase {selected.anchor?.segmentId && <code>{selected.anchor.segmentId}</code>}</span>{exactSource ? <p lang={graph.sourceLanguage}><mark>{exactSource}</mark></p> : <p className="field-note">Source evidence needs review.</p>}</div>
           {selected.cue ? <p className="cue-line" lang={graph.targetLanguage}>{selected.cue}</p> : issues.some(issue => issue.nodeId === selected.id && issue.code === "missing_cue") ? <p className="missing-cue">An observable cue is missing. Ask the teacher what the learner should look for.</p> : null}
           <button type="button" className="btn secondary" onClick={() => onDebug(selected.id)}>Inspect this step <Arrow /></button>
         </section>}

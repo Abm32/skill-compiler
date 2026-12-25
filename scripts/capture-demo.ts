@@ -34,6 +34,13 @@ async function capture() {
     await expect(page.getByRole("heading", { name: "Source transcript" })).toBeVisible();
     await expect(page.getByTestId("node-tuck")).toBeVisible();
     await shot(page, "TEACH  ·  A transcript can be accurate but still omit the essential cue.\nA synthetic Malayalam paper-folding example, linked to a structured procedure map.");
+    await page.locator(".workspace-grid").evaluate(element => element.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: output + "/desktop-map.png", animations: "disabled" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.locator(".map-panel").evaluate(element => element.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: output + "/mobile-map.png", animations: "disabled" });
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.getByRole("button", { name: /02 Debug/ }).click();
     await expect(page.getByTestId("issue-count")).toHaveText("1");
@@ -92,10 +99,6 @@ async function capture() {
 
     await page.getByRole("button", { name: /01 Teach/ }).click();
     await shot(page, "SARVAM  ·  Saaras transcribes, 105B proposes, Translate localizes, Bulbul speaks.\nAll four passed separate live synthetic smoke checks. This walkthrough is offline.");
-    await page.setViewportSize({ width: 390, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.locator(".map-panel").evaluate(element => element.scrollIntoView({ block: "start" }));
-    await page.screenshot({ path: output + "/mobile-map.png", animations: "disabled" });
     await context.close();
   } finally {
     await browser.close();

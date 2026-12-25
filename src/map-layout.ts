@@ -47,8 +47,8 @@ export function layoutSkillMap(graph: Graph): SkillMap | null {
 
   const width = 560;
   const nodeWidth = 220;
-  const nodeHeight = 61;
-  const rowGap = 96;
+  const nodeHeight = 55;
+  const rowGap = 82;
   const positioned: MapNode[] = [];
   layers.forEach((row, rank) => {
     row.forEach((id, column) => positioned.push({

@@ -154,6 +154,8 @@ test("visual map selects linked source evidence and keeps the release gate",asyn
   await expect(page.getByTestId("node-fold")).toHaveAttribute("aria-pressed","true");
   await expect(page.locator(".selected-panel")).toContainText("Fold the left and right corners");
   await expect(page.locator(".segment.active-segment")).toContainText("source-fold");
+  await expect(page.locator(".selected-panel .preview-source")).toContainText("source-fold");
+  await expect(page.locator(".selected-panel .preview-source mark")).toHaveText(paperParcelDraft().nodes[1]!.anchor.quote);
   await expect(page.getByTestId("node-tuck")).toHaveAttribute("aria-pressed","false");
   await page.getByTestId("node-tuck").click();
   await page.getByRole("button",{name:"Inspect this step",exact:true}).click();
