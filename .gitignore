@@ -13,3 +13,4 @@ test-results/
 *.mp3
 *.ogg
 *.m4a
+.vercel
