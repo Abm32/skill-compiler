@@ -2,13 +2,13 @@ import { test, expect } from "@playwright/test";
 import { htmlLanguageTag, studioLanguages } from "../src/languages.ts";
 import { paperParcelDraft, exampleCorrectionFor } from "../src/fixture.ts";
 
-for (const {code, name} of studioLanguages.filter(l=>l.code!=="en-IN")) test(`offline ${name} learning path preserves the release gate`,async({page})=>{
+for (const {code, name} of studioLanguages.filter(l=>l.code!=="en-IN")) test(`offline ${name} learning path preserves the release gate`,async({page},testInfo)=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
   const graph=paperParcelDraft(code);
   await page.getByLabel("New synthetic practice").selectOption(code);
   await page.getByRole("button",{name:"Load sample",exact:true}).click();
-  await expect(page.getByRole("alert")).toContainText("Replace this local project");
+  await expect(page.getByRole("alert").filter({hasText:"Replace this local project"})).toBeVisible();
   await page.getByRole("button",{name:"Confirm new sample"}).click();
   await expect(page.getByRole("heading",{name:graph.title,level:1})).toHaveAttribute("lang",htmlLanguageTag(code));
   await expect(page.locator(".selected-panel .instruction-preview")).toHaveText(graph.nodes[2]!.translation);
@@ -31,6 +31,7 @@ for (const {code, name} of studioLanguages.filter(l=>l.code!=="en-IN")) test(`of
   await expect(page.locator(".learning-card .instruction-preview")).toHaveText(graph.nodes[0]!.translation);
   for(let i=0;i<3;i++) await page.getByRole("button",{name:"Next step"}).click();
   const hidden=graph.edges.find(e=>e.from==="check"&&e.to==="finish")!;
+  await page.screenshot({path:testInfo.outputPath(`language-${code}.png`),fullPage:true});
   await page.getByRole("button",{name:hidden.label,exact:true}).click();
   await expect(page.locator(".learning-card .instruction-preview")).toHaveText(graph.nodes[5]!.translation);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
@@ -46,7 +47,7 @@ test("changing practice language requires confirmation; cancel preserves a saved
   await page.getByTestId("publish").click();
   await page.getByLabel("New synthetic practice").selectOption("od-IN");
   await page.getByRole("button",{name:"Load sample",exact:true}).click();
-  await expect(page.getByRole("alert")).toContainText("including releases");
+  await expect(page.getByRole("alert").filter({hasText:"including releases"})).toBeVisible();
   await page.getByRole("button",{name:"Cancel",exact:true}).click();
   await page.getByRole("button",{name:"03 Learn"}).click();
   await expect(page.getByText("Release v1 · English")).toBeVisible();
