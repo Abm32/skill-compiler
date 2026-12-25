@@ -36,3 +36,5 @@ jobs:
           path: test-results/**/language-*.png
           if-no-files-found: ignore
           retention-days: 14
+      # Last, so the static export in out/ that the steps above checked is left untouched.
+      - run: npm run build:live

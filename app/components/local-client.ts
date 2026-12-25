@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-export type LocalStatus={available:boolean;configured:boolean;remaining:number};
+export type LocalStatus={available:boolean;configured:boolean;remaining:number;hosted?:boolean;compiles?:number};
+// The static export only ever calls the loopback operator. A live server build may call its own origin.
+const reachable=()=>process.env.SKILL_COMPILER_LIVE==="1"||(location.hostname==="127.0.0.1"&&location.protocol==="http:");
 const offline={available:false,configured:false,remaining:0};
 export function useLocalOperator(){
   const [status,setStatus]=useState<LocalStatus>(offline);
   async function refresh(){
-    if(location.hostname!=="127.0.0.1"||location.protocol!=="http:")return;
+    if(!reachable())return;
     try{
       const res=await fetch("/api/operator/status",{credentials:"same-origin",cache:"no-store"});
       if(!res.ok)return setStatus(offline);
@@ -16,7 +18,7 @@ export function useLocalOperator(){
   return {status,refresh};
 }
 export async function localRequest(kind:"compile"|"speak",body:unknown,signal?:AbortSignal):Promise<Response>{
-  if(location.hostname!=="127.0.0.1"||location.protocol!=="http:")throw new Error("Live requests are available only from the private local operator.");
+  if(!reachable())throw new Error("Live requests are available only from the private local operator or a hosted live studio.");
   const res=await fetch("/api/operator/"+kind,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(body),redirect:"error",signal});
   if(!res.ok){
     const e=await res.json().catch(()=>({error:"Local operator request failed."})) as {error?:string};
