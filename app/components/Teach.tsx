@@ -1,3 +1,4 @@
+import { htmlLanguageTag } from "../../src/languages";
 import type { Graph, validateGraph } from "../../src/graph";
 import { Arrow, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
 import ProcedureMap from "./ProcedureMap";
@@ -27,9 +28,9 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug, onDr
       <div className="panel-stack">
         {selected && <section className="panel selected-panel" aria-labelledby="selected-heading">
           <header className="panel-head inspector-head"><div><p className="eyebrow">Step inspector</p><h2 id="selected-heading">{stepName(selected.id)}</h2></div><span className="lang-chip">{target}</span></header>
-          <p className="instruction-preview" lang={graph.targetLanguage}>{selected.translation || "Translation needed"}</p>
-          <div className="preview-source"><span className="eyebrow">{source} · source phrase {selected.anchor?.segmentId && <code>{selected.anchor.segmentId}</code>}</span>{exactSource ? <p lang={graph.sourceLanguage}><mark>{exactSource}</mark></p> : <p className="field-note">Source evidence needs review.</p>}</div>
-          {selected.cue ? <p className="cue-line" lang={graph.targetLanguage}>{selected.cue}</p> : issues.some(issue => issue.nodeId === selected.id && issue.code === "missing_cue") ? <p className="missing-cue">An observable cue is missing. Ask the teacher what the learner should look for.</p> : null}
+          <p className="instruction-preview" lang={htmlLanguageTag(graph.targetLanguage)}>{selected.translation || "Translation needed"}</p>
+          <div className="preview-source"><span className="eyebrow">{source} · source phrase {selected.anchor?.segmentId && <code>{selected.anchor.segmentId}</code>}</span>{exactSource ? <p lang={htmlLanguageTag(graph.sourceLanguage)}><mark>{exactSource}</mark></p> : <p className="field-note">Source evidence needs review.</p>}</div>
+          {selected.cue ? <p className="cue-line" lang={htmlLanguageTag(graph.targetLanguage)}>{selected.cue}</p> : issues.some(issue => issue.nodeId === selected.id && issue.code === "missing_cue") ? <p className="missing-cue">An observable cue is missing. Ask the teacher what the learner should look for.</p> : null}
           <button type="button" className={issues.some(issue => issue.nodeId === selected.id) ? "btn primary" : "btn secondary"} onClick={() => onDebug(selected.id)}>Inspect this step <Arrow /></button>
         </section>}
         <section className="panel transcript" aria-labelledby="transcript-heading">
@@ -38,7 +39,7 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug, onDr
             <span className="lang-chip">{source}</span>
           </header>
           <p className="panel-intro">{includesSampleSource(graph)
-            ? "This synthetic lesson uses an empty paper parcel. Select a step in the map to find its source words."
+            ? "This synthetic lesson uses an empty paper parcel. Practice translations are example wording, not independently language-reviewed. Select a step in the map to find its source words."
             : "Select a step in the map to find the teacher’s original words."}</p>
           <ol className="segment-list">
             {graph.segments.map((segment, index) => {
@@ -47,7 +48,7 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug, onDr
               return (
                 <li className={anchor ? "segment active-segment" : "segment"} key={`${segment.id}-${index}`}>
                   <div className="segment-heading"><code>{segment.id}</code>{anchor && <span>Selected evidence</span>}</div>
-                  <p lang={graph.sourceLanguage}><SourceQuote text={segment.text} quote={anchor?.quote} /></p>
+                  <p lang={htmlLanguageTag(graph.sourceLanguage)}><SourceQuote text={segment.text} quote={anchor?.quote} /></p>
                 </li>
               );
             })}

@@ -1,0 +1,78 @@
+import { test, expect } from "@playwright/test";
+import { htmlLanguageTag, studioLanguages } from "../src/languages.ts";
+import { paperParcelDraft, exampleCorrectionFor } from "../src/fixture.ts";
+
+for (const {code, name} of studioLanguages.filter(l=>l.code!=="en-IN")) test(`offline ${name} learning path preserves the release gate`,async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  const graph=paperParcelDraft(code);
+  await page.getByLabel("New synthetic practice").selectOption(code);
+  await page.getByRole("button",{name:"Load sample",exact:true}).click();
+  await expect(page.getByRole("alert")).toContainText("Replace this local project");
+  await page.getByRole("button",{name:"Confirm new sample"}).click();
+  await expect(page.getByRole("heading",{name:graph.title,level:1})).toHaveAttribute("lang",htmlLanguageTag(code));
+  await expect(page.locator(".selected-panel .instruction-preview")).toHaveText(graph.nodes[2]!.translation);
+  await expect(page.locator(".selected-panel .preview-source mark")).toHaveText(graph.nodes[2]!.anchor.quote);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  await page.getByRole("button",{name:"02 Debug"}).click();
+  await expect(page.getByTestId("publish")).toBeDisabled();
+  await page.getByTestId("use-example").click();
+  const cue=exampleCorrectionFor(code)!;
+  await expect(page.getByTestId("learner-cue")).toHaveValue(cue.learnerCue);
+  await expect(page.getByTestId("source-cue")).toHaveValue(cue.sourceCue);
+  await page.getByTestId("save-cue").click();
+  await expect(page.getByTestId("publish")).toBeDisabled();
+  await page.getByTestId("review-source").click();
+  await expect(page.getByTestId("publish")).toBeDisabled();
+  await page.getByTestId("review-translation").click();
+  await page.getByTestId("publish").click();
+  await page.getByRole("button",{name:"Open v1 in Learn"}).click();
+  await expect(page.getByText("Release v1 · "+name)).toBeVisible();
+  await expect(page.locator(".learning-card .instruction-preview")).toHaveText(graph.nodes[0]!.translation);
+  for(let i=0;i<3;i++) await page.getByRole("button",{name:"Next step"}).click();
+  const hidden=graph.edges.find(e=>e.from==="check"&&e.to==="finish")!;
+  await page.getByRole("button",{name:hidden.label,exact:true}).click();
+  await expect(page.locator(".learning-card .instruction-preview")).toHaveText(graph.nodes[5]!.translation);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+});
+
+test("changing practice language requires confirmation; cancel preserves a saved release",async({page})=>{
+  await page.goto("/");
+  await page.getByRole("button",{name:"02 Debug"}).click();
+  await page.getByTestId("use-example").click();
+  await page.getByTestId("save-cue").click();
+  await page.getByTestId("review-source").click();
+  await page.getByTestId("review-translation").click();
+  await page.getByTestId("publish").click();
+  await page.getByLabel("New synthetic practice").selectOption("od-IN");
+  await page.getByRole("button",{name:"Load sample",exact:true}).click();
+  await expect(page.getByRole("alert")).toContainText("including releases");
+  await page.getByRole("button",{name:"Cancel",exact:true}).click();
+  await page.getByRole("button",{name:"03 Learn"}).click();
+  await expect(page.getByText("Release v1 · English")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button",{name:"03 Learn"}).click();
+  await expect(page.getByText("Release v1 · English")).toBeVisible();
+});
+
+test("private operator exposes each common language and changing selections invalidates consent",async({page})=>{
+  await page.goto("http://127.0.0.1:4174/");
+  await expect(page.getByText("Local operator ready")).toBeVisible();
+  const teacher=page.getByLabel("Teacher language"), learner=page.getByLabel("Learner language");
+  await expect(teacher.locator("option")).toHaveCount(11);
+  await expect(learner.locator("option")).toHaveCount(11);
+  for(const {code} of studioLanguages) {
+    await expect(teacher.locator(`option[value="${code}"]`)).toHaveCount(1);
+    await expect(learner.locator(`option[value="${code}"]`)).toHaveCount(1);
+  }
+  await page.getByTestId("live-transcript").fill("Synthetic practice input.");
+  const consent=page.getByLabel(/I have permission to send/);
+  await consent.check();
+  await learner.selectOption("bn-IN");
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByTestId("compile-live")).toBeDisabled();
+  await consent.check();
+  await teacher.selectOption("od-IN");
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByTestId("compile-live")).toBeDisabled();
+});

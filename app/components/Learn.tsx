@@ -1,3 +1,4 @@
+import { htmlLanguageTag } from "../../src/languages";
 import { useState } from "react";
 import { exportRelease, type Project } from "../../src/project";
 import SpokenGuidance from "./SpokenGuidance";
@@ -17,12 +18,12 @@ function Session({release,releasePayload,onReport,onDebug}: {release:Project["re
       <div className="lesson-step-header"><span className="release-chip">Release v{version} · {languageName(graph.targetLanguage)}</span><span className="lang-chip">{step.kind==="finish"?"Finish checkpoint":`Step ${path.length}`}</span></div>
       <p className="eyebrow lesson-kicker">Current instruction</p>
       <h2>{stepName(step.id)}</h2>
-      <p className="instruction-preview" lang={graph.targetLanguage}>{step.translation}</p>
-      {step.cue&&<div className="cue-box"><p className="eyebrow">Observable cue</p><p lang={graph.targetLanguage}>{step.cue}</p></div>}
+      <p className="instruction-preview" lang={htmlLanguageTag(graph.targetLanguage)}>{step.translation}</p>
+      {step.cue&&<div className="cue-box"><p className="eyebrow">Observable cue</p><p lang={htmlLanguageTag(graph.targetLanguage)}>{step.cue}</p></div>}
       <SpokenGuidance key={step.id} release={releasePayload} nodeId={step.id}/>
       <div className="button-row lesson-navigation">
         {path.length>1&&<button type="button" className="btn secondary" onClick={()=>{setPath(path.slice(0,-1));setNote("");}}><Arrow back/> Back</button>}
-        {edges.map(e=><button type="button" className="btn primary" key={e.to} onClick={()=>{setPath([...path,e.to]);setNote("");}}>{e.label||"Next step"} <Arrow/></button>)}
+        {edges.map(e=><button type="button" className="btn primary" key={e.to} lang={e.label ? htmlLanguageTag(graph.targetLanguage) : undefined} onClick={()=>{setPath([...path,e.to]);setNote("");}}>{e.label||"Next step"} <Arrow/></button>)}
         {step.kind==="finish"&&<button className="btn secondary" type="button" onClick={()=>{setPath([start]);setNote("");}}>Start again</button>}
       </div>
       {step.kind==="finish"&&<p className="field-note">You reached the final instruction. Confirm the physical result yourself; navigation is not proof of success.</p>}
