@@ -6,6 +6,7 @@ import Debug from "./components/Debug";
 import Learn from "./components/Learn";
 import { Arrow, downloadText, languageName, type Mode } from "./components/common";
 import { diffGraphs, validateGraph } from "../src/graph";
+import { htmlLanguageTag, isStudioLanguage, studioLanguages, type StudioLanguage } from "../src/languages";
 import {createProject,editCue,editTranslation,exportDraft,exportRelease,importDraft,publish,reportStuck,restoreProject,reviewDraft,type Project} from "../src/project";
 
 const key="skill-compiler:studio:v1";
@@ -18,6 +19,8 @@ export default function Home() {
   const [version,setVersion]=useState(0);
   const [notice,setNotice]=useState("");
   const [confirmReset,setConfirmReset]=useState(false);
+  const [practiceLanguage,setPracticeLanguage]=useState<StudioLanguage>("en-IN");
+  const [confirmPractice,setConfirmPractice]=useState(false);
   // A replacement or stage exit invalidates work started for the previous studio.
   const epoch=useRef(0);
   const [studioEpoch,setStudioEpoch]=useState(0);
@@ -50,7 +53,7 @@ export default function Home() {
   function invalidateStudio(){setStudioEpoch(++epoch.current);}
   function navigate(stage:Mode){if(stage!==mode){invalidateStudio();setMode(stage);}}
   function replaceStudio(p:Project,selectedId:string,message:string){
-    invalidateStudio();setProject(p);setVersion(0);setSelected(selectedId);setMode("Teach");setNotice(message);setConfirmReset(false);
+    invalidateStudio();setProject(p);setVersion(0);setSelected(selectedId);setMode("Teach");setNotice(message);setConfirmReset(false);setConfirmPractice(false);
   }
   function openDebug(id?:string){if(id)setSelected(id);navigate("Debug");}
   function openLearn(v:number){setVersion(v);navigate("Learn");}
@@ -79,17 +82,29 @@ export default function Home() {
       </div>
       <div className="header-meta"><span className="workspace-badge"><i/> Local workspace</span><a href="https://github.com/Abm32/skill-compiler" className="header-link">GitHub <Arrow/></a></div>
     </header>
-    <section className="hero">
-      <div><p className="eyebrow hero-label">Lesson studio <span>/</span> Research prototype</p><h1>Compile human expertise.</h1><p className="subtitle">Turn a missing instruction into a reviewed, reusable lesson.</p></div>
-      <div className="hero-summary"><span className="hero-tag">LANGUAGE PAIR</span><strong>{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</strong><span className="meta">Source-linked · Review before release</span></div>
-    </section>
-    <section className="project-bar">
-      <div className="project-title"><p className="eyebrow">Current lesson</p><h2>{project.draft.title||"Untitled lesson"}</h2>
-        <div className="project-status"><span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"diagnostic":"diagnostics"}` : "No structural findings"}</span><span className="status-pill">{project.releases.length} {project.releases.length===1?"release":"releases"}</span></div>
+    <section className="lesson-header" aria-label="Current lesson">
+      <div className="lesson-identity">
+        <p className="lesson-breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span> Lesson studio</p>
+        <h1 lang={htmlLanguageTag(project.draft.targetLanguage)}>{project.draft.title||"Untitled lesson"}</h1>
+        <p className="lesson-description">Compile human expertise. Capture the source, repair missing cues, and release a reviewed lesson.</p>
+        <div className="project-status">
+          <span className="language-pair">{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</span>
+          <span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"diagnostic":"diagnostics"}` : "No structural findings"}</span>
+          <span className="status-pill">{project.releases.length} {project.releases.length===1?"release":"releases"}</span>
+        </div>
       </div>
-      <div className="project-actions"><label className="btn secondary file-button">Import JSON<input type="file" accept=".json,application/json" onChange={loadFile}/></label><button className="btn secondary" onClick={()=>downloadText(exportDraft(project),"skill-draft.json")}>Export draft</button><button className="text-button" onClick={()=>setConfirmReset(!confirmReset)}>Clear project</button></div>
+      <div className="project-actions"><label className="btn secondary file-button">Import JSON<input type="file" accept=".json,application/json" onChange={loadFile}/></label><button className="btn secondary" onClick={()=>downloadText(exportDraft(project),"skill-draft.json")}>Export draft</button><button className="text-button" onClick={()=>{setConfirmReset(!confirmReset);setConfirmPractice(false);}}>Clear project</button>
+        <div className="practice-switcher">
+          <label htmlFor="practice-language">New synthetic practice</label>
+          <select id="practice-language" value={practiceLanguage} onChange={e=>{if(isStudioLanguage(e.target.value)){setPracticeLanguage(e.target.value);setConfirmPractice(false);}}}>
+            {studioLanguages.map(({code,name,native})=><option key={code} value={code}>{name}{native!==name?" · "+native:""}</option>)}
+          </select>
+          <button className="btn secondary" onClick={()=>{setConfirmPractice(true);setConfirmReset(false);}}>Load sample</button>
+        </div>
+      </div>
     </section>
     {confirmReset&&<div className="notice" role="alert">Discard local history, unsent input and recordings, and restore the synthetic sample? <button className="btn secondary" onClick={()=>replaceStudio(createProject(),"tuck","Local project cleared.")}>Confirm reset</button><button className="btn secondary" onClick={()=>setConfirmReset(false)}>Cancel</button></div>}
+    {confirmPractice&&<div className="notice" role="alert">Replace this local project, including releases, unsent input and recordings, with a new {languageName(practiceLanguage)} synthetic practice sample? Export your current work first if needed. Sample translations are not independently language-reviewed. <button className="btn secondary" onClick={()=>replaceStudio(createProject(practiceLanguage),"tuck","Synthetic practice loaded. The learner translation needs local review.")}>Confirm new sample</button><button className="btn secondary" onClick={()=>setConfirmPractice(false)}>Cancel</button></div>}
     <nav className="tabs" aria-label="Studio stages">
       {([
         {stage:"Teach",detail:"Capture and map the source"},

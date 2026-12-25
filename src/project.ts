@@ -2,6 +2,7 @@ import { z } from "zod";
 import { graphRevision, parseGraph, validateGraph } from "./graph.ts";
 import type { Graph, Issue } from "./graph.ts";
 import { paperParcelDraft } from "./fixture.ts";
+import type { StudioLanguage } from "./languages.ts";
 export { exampleCorrection } from "./fixture.ts";
 
 type ReviewKind = "source" | "translation";
@@ -22,8 +23,8 @@ function draftProject(graph: Graph): Project {
   return { draft: graph, review: noReview(), releases: [], reports: [] };
 }
 
-export function createProject(): Project {
-  return draftProject(paperParcelDraft());
+export function createProject(language: StudioLanguage = "en-IN"): Project {
+  return draftProject(paperParcelDraft(language));
 }
 
 function readJson(json: string): unknown {

@@ -1,3 +1,4 @@
+import { htmlLanguageTag } from "../../src/languages";
 import type { Graph, Issue } from "../../src/graph";
 import { layoutSkillMap } from "../../src/map-layout";
 import { Arrow, KindMark, stepName } from "./common";
@@ -46,14 +47,14 @@ export default function ProcedureMap({ graph, selected, issues, onSelect }: Prop
             data-testid={`node-${node.id}`} onClick={() => onSelect(node.id)}>
             <KindMark kind={node.kind} /><span className="map-step-body">
               <span className="step-title">{stepName(node.id)} <span className="step-kind">{node.kind}</span></span>
-              {outgoing.length > 0 && <span className="edge-list">{outgoing.map((edge, i) => <span key={i}>{edge.label && <span>{edge.label} </span>}<Arrow /> {stepName(edge.to)}</span>)}</span>}
+              {outgoing.length > 0 && <span className="edge-list">{outgoing.map((edge, i) => <span key={i}>{edge.label && <span lang={htmlLanguageTag(graph.targetLanguage)}>{edge.label} </span>}<Arrow /> {stepName(edge.to)}</span>)}</span>}
             </span>{hasIssue && <span className="issue-dot" aria-label="Has a diagnostic">!</span>}</button></li>;
         })}
       </ol>
     </div>}
     {branches.length > 0 && <div className="branch-summary">
       <p className="eyebrow">Decision routes</p>
-      <ul>{branches.map((edge, index) => <li key={index}><strong>{stepName(edge.from)}</strong><span>{edge.label}</span><Arrow /><strong>{stepName(edge.to)}</strong></li>)}</ul>
+      <ul>{branches.map((edge, index) => <li key={index}><strong>{stepName(edge.from)}</strong><span lang={htmlLanguageTag(graph.targetLanguage)}>{edge.label}</span><Arrow /><strong>{stepName(edge.to)}</strong></li>)}</ul>
     </div>}
   </section>;
 }

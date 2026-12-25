@@ -1,5 +1,6 @@
 import type { Graph } from "../../src/graph";
 import { createProject } from "../../src/project";
+import { studioLanguages } from "../../src/languages";
 
 export type Step = Graph["nodes"][number];
 export type Segment = Graph["segments"][number];
@@ -15,6 +16,8 @@ export function includesSampleSource(graph: Graph) {
 }
 
 export function languageName(tag: string) {
+  const known = studioLanguages.find(language => language.code === tag);
+  if (known) return known.name;
   try {
     return new Intl.DisplayNames(["en"], { type: "language" }).of(tag.split("-")[0]) ?? tag;
   } catch {
