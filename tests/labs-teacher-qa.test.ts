@@ -3,9 +3,11 @@ import {test} from "node:test";
 import {paperParcelDraft} from "../src/fixture.ts";
 import {graphRevision} from "../src/graph.ts";
 import {createProject, editTranslation} from "../src/project.ts";
+import {LabError} from "../src/labs/transport.ts";
 import {buildTeacherQaMessage, isStaleReview, maxTeacherQaMessageChars, parseTeacherQaReply, teacherQaResult} from "../src/labs/teacher-qa.ts";
+import {createTeacherQaAgent, maxTeacherQaReplyChars} from "../src/labs/teacher-qa-agent.ts";
 
-// Synthetic Malayalam fixture only. Nothing here reaches Sarvam.
+// Synthetic Malayalam fixture and an in-memory stand-in for the agent API. Nothing here reaches Sarvam.
 const graph = paperParcelDraft();
 const tuck = graph.segments.find(segment=>segment.id==="source-tuck")!;
 const fold = graph.segments.find(segment=>segment.id==="source-fold")!;
@@ -89,4 +91,112 @@ test("teacher QA result names its draft revision, and goes stale as soon as the 
   assert.equal(isStaleReview(result,graph),false);
   assert.equal(isStaleReview(result,paperParcelDraft()),false);
   assert.equal(isStaleReview(result,editTranslation(createProject(),"tuck","Fold the top point down.").draft),true);
+});
+
+type Sent = {method:string; path:string; body?:unknown; headers:Headers};
+/** Stand-in for the Managed Agents API. `status` answers each poll; `fail` answers one route with an HTTP error. */
+function agentApi(script:{status?:(poll:number)=>string; output?:unknown; conversationId?:string; fail?:[RegExp,number]; hang?:AbortController}={}) {
+  const sent:Sent[]=[];
+  let polls=0;
+  const send=(async (url,init) => {
+    const target=new URL(String(url));
+    assert.equal(target.origin,"https://chat.sarvamclaw.sarvam.ai");
+    assert.equal(target.search,"");
+    assert.equal(init?.redirect,"error");
+    assert.ok(init?.signal instanceof AbortSignal);
+    const path=target.pathname;
+    sent.push({method:init?.method??"GET",path,body:typeof init?.body==="string"?JSON.parse(init.body) as unknown:undefined,headers:new Headers(init?.headers)});
+    if(script.fail?.[0].test(path))return new Response("private provider text",{status:script.fail[1]});
+    if(path==="/v1/conversations")return Response.json({id:script.conversationId??"conv-1"});
+    if(path==="/v1/responses")return Response.json({responseId:"resp-1"},{status:202});
+    if(path.endsWith("/stop"))return Response.json({});
+    if(path.endsWith("/status")) {
+      if(script.hang) {
+        const signal=init!.signal!;
+        return new Promise<Response>((_resolve,reject)=>{signal.addEventListener("abort",()=>reject(signal.reason));script.hang!.abort();});
+      }
+      return Response.json({status:script.status?.(polls++)??"completed"});
+    }
+    return Response.json({output:script.output??[{role:"assistant",parts:[{type:"text",text:JSON.stringify([first])}]}]});
+  }) as typeof fetch;
+  let clock=0;
+  const agent=createTeacherQaAgent("test-key","agent-test",{send,now:()=>clock,sleep:async ms=>{clock+=ms;}});
+  return {agent,sent,routes:()=>sent.map(call=>call.method+" "+call.path),clock:()=>clock};
+}
+const turnPath="/v1/conversations/conv-1/responses/resp-1";
+const stop="POST /v1/conversations/conv-1/stop";
+
+test("teacher QA agent: one conversation, one message, polling, then the joined text parts", async () => {
+  const api=agentApi({status:poll=>poll<2?"in_progress":"completed",output:[
+    {parts:[{type:"reasoning",text:"hidden"},{type:"text",text:"one"}]},{parts:[{type:"file",url:"https://example.com/x"},{type:"text",text:"two"}]},
+  ]});
+  assert.equal(await api.agent("the built message"),"one\ntwo");
+  assert.deepEqual(api.routes(),["POST /v1/conversations","POST /v1/responses","GET "+turnPath+"/status","GET "+turnPath+"/status","GET "+turnPath+"/status","GET "+turnPath]);
+  assert.equal(api.clock(),4_500);
+  for(const call of api.sent) {
+    assert.equal(call.headers.get("authorization"),"Bearer test-key");
+    assert.equal(call.headers.get("x-panja-origin"),"managed_agents");
+    assert.equal(call.headers.get("content-type"),"application/json");
+  }
+  assert.deepEqual(api.sent[0]!.body,{agentId:"agent-test"});
+  const turn=api.sent[1]!.body as {message:{id:string}};
+  assert.match(turn.message.id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.deepEqual(turn,{id:"conv-1",stream:false,message:{id:turn.message.id,role:"user",parts:[{type:"text",text:"the built message"}]}});
+});
+
+test("teacher QA agent: a provider HTTP error is reported by status only, and a started turn is stopped", async () => {
+  const refused=agentApi({fail:[/^\/v1\/conversations$/,401]});
+  await assert.rejects(refused.agent("m"),{name:"Error",message:"Sarvam returned HTTP 401."});
+  assert.deepEqual(refused.routes(),["POST /v1/conversations"]);
+  const undeployed=agentApi({fail:[/^\/v1\/responses$/,409]});
+  await assert.rejects(undeployed.agent("m"),/^Error: Sarvam returned HTTP 409\. Check that the Teacher QA agent is deployed/);
+  const broken=agentApi({fail:[/\/status$/,500]});
+  await assert.rejects(broken.agent("m"),(error:Error)=>error instanceof LabError&&error.message==="Sarvam returned HTTP 500.");
+  assert.equal(broken.routes().at(-1),stop);
+});
+
+test("teacher QA agent: only a completed turn is read; a turn waiting for an action is stopped", async () => {
+  const failed=agentApi({status:()=>"failed"});
+  await assert.rejects(failed.agent("m"),/turn failed/);
+  assert.deepEqual(failed.routes().slice(2),["GET "+turnPath+"/status"]);
+  const waiting=agentApi({status:()=>"requires_action"});
+  await assert.rejects(waiting.agent("m"),/tool result or an approval/);
+  assert.equal(waiting.routes().at(-1),stop);
+  await assert.rejects(agentApi({status:()=>"stopped"}).agent("m"),/was stopped/);
+  await assert.rejects(agentApi({status:()=>"paused"}).agent("m"),/unknown turn status/);
+});
+
+test("teacher QA agent: the deadline stops the turn and reports a timeout", async () => {
+  const api=agentApi({status:()=>"in_progress"});
+  await assert.rejects(api.agent("m"),/did not answer within 90 seconds/);
+  assert.equal(api.clock(),90_000);
+  assert.equal(api.routes().filter(route=>route.endsWith("/status")).length,59);
+  assert.equal(api.routes().at(-1),stop);
+  assert.ok(!api.routes().includes("GET "+turnPath));
+});
+
+test("teacher QA agent: a caller abort cancels the pending request and stops the turn", async () => {
+  const controller=new AbortController();
+  const api=agentApi({hang:controller});
+  await assert.rejects(api.agent("m",controller.signal),/cancelled/);
+  assert.equal(api.routes().at(-1),stop);
+  // Already aborted: nothing is sent at all.
+  const idle=agentApi();
+  await assert.rejects(idle.agent("m",controller.signal),/cancelled/);
+  assert.deepEqual(idle.routes(),[]);
+});
+
+test("teacher QA agent: bounded reply, one review at a time, and no unchecked identifier in a URL", async () => {
+  const long=agentApi({output:[{parts:[{type:"text",text:"x".repeat(maxTeacherQaReplyChars+1)}]}]});
+  await assert.rejects(long.agent("m"),/longer than the review limit/);
+  const odd=agentApi({conversationId:"../agents"});
+  await assert.rejects(odd.agent("m"),/failed or returned invalid data/);
+  assert.deepEqual(odd.routes(),["POST /v1/conversations"]);
+  const busy=agentApi({status:poll=>poll<1?"in_progress":"completed"});
+  const running=busy.agent("m");
+  await assert.rejects(busy.agent("m"),/already running/);
+  assert.equal(await running,JSON.stringify([first]));
+  assert.equal(await busy.agent("m"),JSON.stringify([first]));
+  assert.throws(()=>createTeacherQaAgent(" ","agent-test"),/SARVAM_API_KEY/);
+  assert.throws(()=>createTeacherQaAgent("test-key","agent id\nwith spaces"),(e:Error)=>/SARVAM_TEACHER_QA_AGENT_ID/.test(e.message)&&!e.message.includes("with spaces"));
 });
