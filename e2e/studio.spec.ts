@@ -201,3 +201,18 @@ test("320px mobile workspace supports teach, debug and reviewed release without 
   expect(await fits()).toBeTruthy();
 });
 
+test("desktop lesson workspace exposes the full synthetic route and active cue without scrolling",async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto("/");
+  await expect(page.getByRole("heading",{name:"Fold an empty paper parcel",level:1})).toBeVisible();
+  await expect(page.getByRole("navigation",{name:"Studio stages"}).getByRole("button",{name:"01 Teach"})).toHaveAttribute("aria-current","page");
+  await expect(page.locator(".language-pair")).toContainText("Malayalam");
+  await expect(page.locator(".language-pair")).toContainText("English");
+  await expect(page.locator(".project-status")).toContainText("1 diagnostic");
+  const finish=page.getByTestId("node-finish");
+  const inspect=page.getByRole("button",{name:"Inspect this step",exact:true});
+  await expect(finish).toBeInViewport({ratio:1});
+  await expect(inspect).toBeInViewport({ratio:1});
+  await expect(page.locator(".selected-panel .missing-cue")).toBeInViewport({ratio:1});
+  await expect(page.locator(".selected-panel .preview-source mark")).toHaveText(paperParcelDraft().nodes[2]!.anchor.quote);
+});
