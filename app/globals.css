@@ -197,20 +197,20 @@ main.studio { max-width: 1440px; padding: 0 28px 36px; }
 .wordmark { font-size: 1.16rem; }
 .brand-icon { width: 36px; height: 36px; }
 .brand-description { font-size: .73rem; }
-.lesson-header { display:flex; align-items:flex-end; justify-content:space-between; gap:22px; padding:25px 0 19px; }
+.lesson-header { display:flex; align-items:flex-end; justify-content:space-between; gap:22px; padding:17px 0 14px; }
 .lesson-identity { min-width:0; }
-.lesson-breadcrumb { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:.79rem; font-weight:650; color:var(--accent); margin-bottom:9px; }
+.lesson-breadcrumb { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:.79rem; font-weight:650; color:var(--accent); margin-bottom:6px; }
 .lesson-breadcrumb span { color:var(--sub); font-weight:500; }
-.lesson-header h1 { font-size:clamp(1.72rem,3vw,2.65rem); line-height:1.12; font-weight:740; letter-spacing:-.045em; }
-.lesson-description { color:var(--sub); font-size:.9rem; margin-top:7px; max-width:58ch; }
-.project-status { gap:8px; margin-top:13px; }
+.lesson-header h1 { font-size:clamp(1.72rem,2.5vw,2.2rem); line-height:1.12; font-weight:740; letter-spacing:-.045em; }
+.lesson-description { color:var(--sub); font-size:.9rem; margin-top:5px; max-width:85ch; }
+.project-status { gap:8px; margin-top:9px; }
 .language-pair { color:var(--accent); font-size:.76rem; font-weight:720; display:inline-flex; align-items:center; gap:5px; border:1px solid #c4d9cc; padding:4px 8px; border-radius:6px; background:#f3faf5; }
 .status-pill { border-radius:6px; }
 .project-actions { flex-shrink:0; padding-bottom:2px; }
 .project-actions .btn { min-height:38px; }
 .project-actions .text-button { margin-left:5px; color:var(--sub); }
 .tabs { background:#fff; gap:0; padding:0 5px; border:1px solid var(--line); border-radius:12px 12px 0 0; margin:0 0 0; }
-.tabs button { border:0; border-radius:0; border-bottom:3px solid transparent; background:transparent; padding:11px 16px 9px; gap:10px; }
+.tabs button { border:0; border-radius:0; border-bottom:3px solid transparent; background:transparent; padding:9px 16px 7px; gap:10px; }
 .tabs button:not(:last-child) { border-right:1px solid var(--line); }
 .tabs button.active { border-color:transparent; border-right-color:var(--line); border-bottom-color:var(--accent); background:#f1f7f3; box-shadow:none; }
 .tabs button:hover:not(.active) { background:#f5f8f5; }
