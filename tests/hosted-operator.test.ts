@@ -66,13 +66,13 @@ function studio(options: {
   return { post, status, calls: () => calls, spent: memory.spent };
 }
 
-const off = { available: true, configured: false, hosted: true, remaining: 0, compiles: 0 };
+const off = { available: true, configured: false, hosted: true, remaining: 0, compiles: 0, voiceCheckin: "refused" };
 
 test("status reports availability without revealing configuration values", async () => {
   assert.deepEqual(await studio({ provider: false }).status(), off);
   assert.deepEqual(await studio({ store: false }).status(), off);
   // 25 visitor credits hold 20 spoken steps of 1.2 credits, or 2 compiles of 10.5.
-  assert.deepEqual(await studio().status(), { available: true, configured: true, hosted: true, remaining: 20, compiles: 2 });
+  assert.deepEqual(await studio().status(), { available: true, configured: true, hosted: true, remaining: 20, compiles: 2, voiceCheckin: "refused" });
 });
 
 test("a consented compile returns an unreviewed draft and is charged only what the provider calls cost", async () => {
@@ -271,7 +271,7 @@ test("a lab request is charged what its provider calls cost, and only the four c
   let calls = 0;
   const s = studio({ labs: spend => async () => { calls++; spend(40); return { questions: [] }; } });
   const lab = (body: object) => s.post(body, "lab");
-  assert.deepEqual(await s.status("203.0.113.7", "lab-status"), { available: true, configured: true, hosted: true, remaining: 25, compiles: 2, teacherQa: "refused" });
+  assert.deepEqual(await s.status("203.0.113.7", "lab-status"), { available: true, configured: true, hosted: true, remaining: 25, compiles: 2, voiceCheckin: "refused", teacherQa: "refused" });
   const response = await lab({ kind: "rehearse", consent: true, graph: {}, nodeId: "tuck" });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { questions: [] });

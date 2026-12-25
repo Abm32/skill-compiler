@@ -17,9 +17,11 @@
     "build:engine": "tsc -p tsconfig.engine.json",
     "sarvam:operator": "node --import tsx scripts/sarvam-operator.ts",
     "test:e2e": "playwright test",
-    "studio:local": "node --import tsx scripts/local-studio.ts"
+    "studio:local": "node --import tsx scripts/local-studio.ts",
+    "postinstall": "node scripts/patch-voice-sdk.ts"
   },
   "dependencies": {
+    "@sarvam/voice-agents-sdk": "0.0.42",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -30,8 +32,18 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "node": "file:stubs/not-installed",
+    "node-record-lpcm16": "file:stubs/not-installed",
     "oxlint": "^1.0.0",
+    "speaker": "file:stubs/not-installed",
+    "ts-node": "file:stubs/not-installed",
     "tsx": "^4.0.0",
     "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "node": "$node",
+    "node-record-lpcm16": "$node-record-lpcm16",
+    "speaker": "$speaker",
+    "ts-node": "$ts-node"
   }
 }

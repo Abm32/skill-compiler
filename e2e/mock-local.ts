@@ -15,7 +15,11 @@ const server=createServer(createLocalOperator({origin,staticDir:resolve("out"),c
     return {schemaVersion:1,graph};
   },
   async speak(){return Buffer.from("mock audio response");},
-},teacherQa:true,labs:async (body)=>{
+},
+// A session address that can never be reached: .invalid does not resolve, and the page policy only allows sarvam.ai hosts.
+// The browser tests play the session themselves by routing this address.
+voice:async()=>({url:"wss://voice-mock.invalid/session?signature=test",reference_id:"mock-voice-1"}),
+teacherQa:true,labs:async (body)=>{
   const value=body as {kind:string;graph?:{nodes:{id:string;anchor:{quote:string;segmentId:string}}[]};nodeId?:string;consent?:boolean};
   if(!value.consent)throw new Error("Consent required.");
   if(value.kind==="rehearse"){
