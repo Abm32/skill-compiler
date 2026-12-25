@@ -17,7 +17,8 @@
     "build:engine": "tsc -p tsconfig.engine.json",
     "sarvam:operator": "node --import tsx scripts/sarvam-operator.ts",
     "test:e2e": "playwright test",
-    "studio:local": "node --import tsx scripts/local-studio.ts"
+    "studio:local": "node --import tsx scripts/local-studio.ts",
+    "postinstall": "node scripts/patch-voice-sdk.ts"
   },
   "dependencies": {
     "@sarvam/voice-agents-sdk": "0.0.42",
