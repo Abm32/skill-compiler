@@ -1,9 +1,21 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./common";
 
 const limitSeconds = 25;
 
-export default function Recorder({onClip,disabled=false}:{onClip?:(clip:Blob|null)=>void;disabled?:boolean}={}) {
-  const [phase, setPhase] = useState<"idle" | "requesting" | "recording">("idle");
+type Phase = "idle" | "requesting" | "recording";
+type Props = {
+  onClip?: (clip: Blob | null) => void;
+  disabled?: boolean;
+  open?: boolean;
+  /** Tells the agent when the microphone is really recording, and how loud it is (0 to 1). */
+  onRecording?: (recording: boolean) => void;
+  onLevel?: (level: number) => void;
+};
+
+export default function Recorder({ onClip, disabled = false, open = false, onRecording, onLevel }: Props = {}) {
+  const [phase, setPhaseState] = useState<Phase>("idle");
+  function setPhase(next: Phase) { setPhaseState(next); onRecording?.(next === "recording"); }
   const [seconds, setSeconds] = useState(0);
   const [clip, setClip] = useState<{ url: string; extension: string } | null>(null);
   const [notice, setNotice] = useState("");
@@ -13,8 +25,37 @@ export default function Recorder({onClip,disabled=false}:{onClip?:(clip:Blob|nul
   const timer = useRef<number | undefined>(undefined);
   const countdown = useRef<number | undefined>(undefined);
   const clipUrl = useRef("");
+  const meter = useRef<{ context: AudioContext; frame: number } | null>(null);
+
+  // The level only moves the orb. Recording works the same without it.
+  function startMeter(device: MediaStream) {
+    if (!onLevel || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    try {
+      const context = new AudioContext();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      context.createMediaStreamSource(device).connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      const read = () => {
+        if (!meter.current) return;
+        analyser.getByteTimeDomainData(samples);
+        let peak = 0;
+        for (const sample of samples) peak = Math.max(peak, Math.abs(sample - 128));
+        onLevel(Math.min(1, peak / 64));
+        meter.current.frame = requestAnimationFrame(read);
+      };
+      meter.current = { context, frame: 0 };
+      read();
+    } catch { /* No meter in this browser. */ }
+  }
 
   function stopDevices() {
+    if (meter.current) {
+      cancelAnimationFrame(meter.current.frame);
+      void meter.current.context.close().catch(() => undefined);
+      meter.current = null;
+      onLevel?.(0);
+    }
     window.clearTimeout(timer.current);
     window.clearInterval(countdown.current);
     stream.current?.getTracks().forEach((track) => track.stop());
@@ -80,6 +121,7 @@ export default function Recorder({onClip,disabled=false}:{onClip?:(clip:Blob|nul
         setNotice("Clip ready in this tab.");
       };
       recorder.start();
+      startMeter(device);
       setSeconds(0);
       setPhase("recording");
       const started = Date.now();
@@ -105,13 +147,13 @@ export default function Recorder({onClip,disabled=false}:{onClip?:(clip:Blob|nul
   }
 
   return (
-    <details className="panel disclosure recorder">
+    <details className="disclosure recorder" open={open}>
       <summary>Record a local source clip</summary>
       <p>Record up to 25 seconds with the speaker’s permission. The clip stays in this tab until you download it or leave Teach.</p>
       <div className="button-row">
         {phase === "recording"
-          ? <button type="button" className="btn secondary" onClick={stop}>Stop recording ({seconds}s)</button>
-          : <button type="button" className="btn secondary" onClick={record} disabled={disabled || phase === "requesting"}>{phase === "requesting" ? "Waiting for microphone…" : "Start recording"}</button>}
+          ? <button type="button" className="btn secondary recording" onClick={stop}><Icon name="stop" />Stop recording ({seconds}s)</button>
+          : <button type="button" className="btn secondary" onClick={record} disabled={disabled || phase === "requesting"}><Icon name="mic" />{phase === "requesting" ? "Waiting for microphone…" : "Start recording"}</button>}
       </div>
       {clip && <div className="clip">
         <audio aria-label="Local source clip" controls src={clip.url} />

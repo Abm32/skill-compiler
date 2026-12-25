@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { htmlLanguageTag } from "../../src/languages";
 import type { Graph, Issue } from "../../src/graph";
 import { layoutSkillMap } from "../../src/map-layout";
@@ -13,7 +14,7 @@ export default function ProcedureMap({ graph, selected, issues, onSelect }: Prop
   const nodeFor = (id: string) => graph.nodes.find(node => node.id === id)!;
   return <section className="panel map-panel" aria-labelledby="map-heading">
     <header className="panel-head">
-      <div><p className="eyebrow">Executable draft</p><h2 id="map-heading">Procedure map</h2></div>
+      <div><p className="eyebrow">Lesson map</p><h2 id="map-heading">Procedure map</h2></div>
       <span className="meta">{graph.nodes.length} steps · {graph.edges.length} connections</span>
     </header>
     <div className="map-legend"><span><i className="legend-swatch normal"/>Instruction</span><span><i className="legend-swatch decision"/>Decision</span><span><i className="legend-swatch flagged"/>Needs review</span></div>
@@ -21,16 +22,16 @@ export default function ProcedureMap({ graph, selected, issues, onSelect }: Prop
       <div className="map-canvas" data-testid="visual-map" aria-label="Interactive procedure graph" role="group" style={{ height: layout.height }}>
         <svg aria-hidden="true" className="map-connections" viewBox={`0 0 ${layout.width} ${layout.height}`} preserveAspectRatio="none">
           <defs><marker id="skill-map-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/></marker></defs>
-          {layout.edges.map((edge, index) => <path key={index} className={edge.from === selected?.id || edge.to === selected?.id ? "edge-active" : ""} d={edge.path} markerEnd="url(#skill-map-arrow)" />)}
+          {layout.edges.map((edge, index) => <path key={index} pathLength={1} style={{ "--i": index } as CSSProperties} className={edge.from === selected?.id || edge.to === selected?.id ? "edge-active" : ""} d={edge.path} markerEnd="url(#skill-map-arrow)" />)}
         </svg>
-        {layout.nodes.map(position => {
+        {layout.nodes.map((position, order) => {
           const node = nodeFor(position.id);
           const hasIssue = flagged(node.id);
           return <button type="button" key={node.id} className={`graph-node ${hasIssue ? "node-flagged" : ""}`}
-            aria-pressed={node.id === selected?.id} data-testid={`node-${node.id}`}
+            aria-pressed={node.id === selected?.id} data-testid={`node-${node.id}`} data-tilt=""
             aria-label={stepName(node.id) + ", " + node.kind + (hasIssue ? ", needs review" : "")}
             title={node.id} onClick={() => onSelect(node.id)}
-            style={{ left: position.x / layout.width * 100 + "%", top: position.y, width: layout.nodeWidth / layout.width * 100 + "%", height: layout.nodeHeight }}>
+            style={{ "--i": order, left: position.x / layout.width * 100 + "%", top: position.y, width: layout.nodeWidth / layout.width * 100 + "%", height: layout.nodeHeight } as CSSProperties}>
             <KindMark kind={node.kind} />
             <span className="graph-node-copy"><span className="graph-node-title">{stepName(node.id)}</span><span className="step-kind">{hasIssue ? "Needs review" : node.kind}</span></span>
             {hasIssue && <span className="issue-dot" aria-hidden="true">!</span>}

@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useRef,useState, type FormEvent} from "react";
+import {useEffect,useRef,useState, type CSSProperties, type FormEvent} from "react";
 import {paperParcelDraft} from "../../src/fixture";
 import {importDraft} from "../../src/project";
 import {studioLanguages} from "../../src/languages";
@@ -10,6 +10,9 @@ import type {TriageResult} from "../../src/labs/triage";
 import type {CueCardResult, CueCardCandidate} from "../../src/labs/document";
 import type {DictateResult} from "../../src/labs/dictate";
 import {reachable,toPcmWavBase64} from "../components/local-client";
+import {Agent, type OrbState} from "../components/Agent";
+import {Header} from "../components/Shell";
+import {Arrow, Icon} from "../components/common";
 
 const labs=[
   {id:"rehearse", product:"Token Factory", title:"Rehearse a step", desc:"An independent open-weight model suggests questions tied to the original words.", evidence:"Live API tested · hosted transport verified; short hosted input returned no candidate questions."},
@@ -26,6 +29,14 @@ const offline={configured:false,remaining:0};
 const agentPrompts={
   voice:"You are Skill Compiler's practice check-in agent. Use only a synthetic, non-sensitive paper-folding lesson. Ask which step (start, fold, tuck, check, retuck, finish) the learner is stuck on and ask one neutral clarification question. Repeat the learner’s concern for confirmation. Do not infer the correct flap, give new physical instructions, claim completion, publish or approve a lesson. If they ask what to do, refer them to a teacher and the reviewed guide. No calls, outbound contact, personal information, tools, external links or data collection beyond this test.",
   cowork:"You are a read-only Skill Compiler teacher QA helper. Given the supplied synthetic draft, identify up to three missing observable cues, inconsistent branch labels, or ambiguities. For each concern give the segmentId and quote verbatim from the original-language segments[].text, never from a translation field. If wording is insufficient, ask a question rather than proposing an invented instruction. Return a checklist of candidate issues only; never change or approve the graph, judge a learner, contact anyone, run tools, or claim a translation is verified.",
+};
+// What the agent says before a lab runs. Each line describes only what that lab really does.
+const intros:Record<Exclude<Lab,"voice"|"cowork">,string>={
+  rehearse:"Pick a step. An independent model will guess what a learner might ask.",
+  triage:"Give me a learner’s question. I will suggest which inbox it belongs in.",
+  document:"Show me a synthetic cue card. I will list what I can read on it.",
+  dictate:"Give me a short spoken question. I will tidy the wording for you to compare.",
+  dubbing:"Give me one short synthetic narration. I will draft a dubbed version.",
 };
 function LanguageSelect({label,value,onChange,disabled}:{label:string;value:string;onChange:(v:string)=>void;disabled?:boolean}){
   return <label className="field">{label}<select disabled={disabled} value={value} onChange={e=>onChange(e.target.value)}>{studioLanguages.map(l=><option key={l.code} value={l.code}>{l.name}{l.name!==l.native?" · "+l.native:""}</option>)}</select></label>;
@@ -68,7 +79,7 @@ function LabOutput({kind,result}:{kind:Lab;result:unknown}){
 function AgentSetup({kind}:{kind:"voice"|"cowork"}){
   const [copied,setCopied]=useState(false);
   const prompt=agentPrompts[kind]+(kind==="cowork"?"\n\nSynthetic draft:\n"+JSON.stringify(paperParcelDraft(),null,2):"");
-  return <section className="panel lab-panel"><p className="eyebrow">Workspace setup required</p><h2>{kind==="voice"?"Practice check-in agent":"Teacher QA assistant"}</h2><p className="field-note">This is a configuration draft for the real Sarvam workspace. No agent or live session is connected in this preview; no public credit-consuming endpoint is exposed.</p><pre className="lab-transcript">{prompt}</pre><button className="btn secondary" onClick={async()=>{try {await navigator.clipboard.writeText(prompt);setCopied(true);}catch{setCopied(false);}}}>{copied?"Copied":"Copy agent setup"}</button> <a className="btn secondary" href="https://indus.sarvam.ai/" target="_blank" rel="noreferrer">Open Sarvam workspace</a><p><a className="text-button" href={kind==="voice"?"https://docs.sarvam.ai/voice-agents/deploy/sdks/web":"https://docs.sarvam.ai/managed-agents/cli/commands"}>Official configuration instructions</a></p></section>;
+  return <section className="panel lab-panel"><Agent inline line="This one lives in your own Sarvam workspace. Copy the setup, then review it there."/><p className="eyebrow">Workspace setup required</p><h2>{kind==="voice"?"Practice check-in agent":"Teacher QA assistant"}</h2><p className="field-note">This is a configuration draft for the real Sarvam workspace. No agent or live session is connected in this preview; no public credit-consuming endpoint is exposed.</p><pre className="lab-transcript">{prompt}</pre><div className="button-row"><button className="btn primary" onClick={async()=>{try {await navigator.clipboard.writeText(prompt);setCopied(true);}catch{setCopied(false);}}}>{copied?"Copied":"Copy agent setup"}</button> <a className="btn secondary" href="https://indus.sarvam.ai/" target="_blank" rel="noreferrer">Open Sarvam workspace <Arrow/></a></div><p><a className="text-button" href={kind==="voice"?"https://docs.sarvam.ai/voice-agents/deploy/sdks/web":"https://docs.sarvam.ai/managed-agents/cli/commands"}>Official configuration instructions</a></p></section>;
 }
 function LabRunner({kind,status,refresh}:{kind:Exclude<Lab,"voice"|"cowork">;status:Status;refresh:()=>void}){
   const [graph,setGraph]=useState<Graph>(()=>paperParcelDraft());
@@ -78,6 +89,7 @@ function LabRunner({kind,status,refresh}:{kind:Exclude<Lab,"voice"|"cowork">;sta
   const [file,setFile]=useState<File|null>(null);
   const [synthetic,setSynthetic]=useState(false),[consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[result,setResult]=useState<unknown>(null);
+  const [failed,setFailed]=useState(false);
   const controller=useRef<AbortController|null>(null);
   useEffect(()=>()=>{controller.current?.abort();controller.current=null;},[]);
   const textLab=kind==="rehearse"||kind==="triage";
@@ -90,7 +102,7 @@ function LabRunner({kind,status,refresh}:{kind:Exclude<Lab,"voice"|"cowork">;sta
   }
   async function run(outputOnly=false){
     if(!status.configured||!consent||busy||controller.current)return;
-    setBusy(true);setNotice("Using the selected Sarvam lab. Keep this tab open.");setConsent(false);setResult(null);
+    setBusy(true);setFailed(false);setNotice("Using the selected Sarvam lab. Keep this tab open.");setConsent(false);setResult(null);
     const req=new AbortController();controller.current=req;
     try{
       let body:unknown;
@@ -106,12 +118,18 @@ function LabRunner({kind,status,refresh}:{kind:Exclude<Lab,"voice"|"cowork">;sta
       if(!res.ok)throw new Error(value.error??"Lab unavailable.");
       if(req.signal.aborted)return;
       setResult(value);setNotice("Provider response received. Review candidates; no lesson has changed.");
-    } catch(e){if(!req.signal.aborted)setNotice(e instanceof Error?e.message:"Lab failed.");}
+    } catch(e){if(!req.signal.aborted){setFailed(true);setNotice(e instanceof Error?e.message:"Lab failed.");}}
     finally{if(controller.current===req){controller.current=null;setBusy(false);refresh();}}
   }
   const enabled=status.configured&&status.remaining>0&&consent&&!busy&&!(status.hosted&&kind==="dubbing")&&
     (textLab?!!node&&(kind!=="triage"||!!message.trim()):!!file&&((kind!=="document"&&kind!=="dubbing")||synthetic)&& (kind!=="dubbing"||language!==target));
+  const state:OrbState=busy?"thinking":failed?"error":result!==null?"done":"idle";
+  const line=busy?"Working on it. Keep this tab open."
+    :failed?"That did not work. Nothing was changed."
+    :result!==null?"Here is what came back. Treat every line as a suggestion."
+    :(status.configured?"":"Preview only here. ")+intros[kind];
   return <section className="panel lab-panel">
+    <Agent inline state={state} line={line}/>
     <header className="panel-head"><div><p className="eyebrow">{labs.find(l=>l.id===kind)?.product}</p><h2>{labs.find(l=>l.id===kind)?.title}</h2></div><span className="lang-chip">{status.configured?(status.hosted?"Live demo ready":"Private operator ready"):"Offline preview"}</span></header>
     {status.hosted&&status.configured&&<p className="field-note">{kind==="dubbing"?"Dubbing costs too much for the shared demo budget, so it runs only in the private local studio.":"This shared demo has a small daily budget for each visitor and for everyone together. Use invented or non-sensitive practice material here."}</p>}
     {!status.configured&&<p className="field-note">No provider call in this public preview. For the real feature, run the private local operator with your own configured Sarvam key. <a href="https://github.com/Abm32/skill-compiler#private-live-studio-recommended-for-your-own-lesson">Setup instructions</a>.</p>}
@@ -146,12 +164,22 @@ export default function LabsPage(){
     catch{setStatus(offline);}
   }
   useEffect(()=>{void refresh();},[]);
+  // Picking a lab from further down the page brings its runner, and the agent's sentence, back under the header.
+  useEffect(()=>{const panel=document.querySelector(".lab-panel");if(panel&&panel.getBoundingClientRect().top<72)panel.scrollIntoView({block:"start"});},[kind]);
   return <main className="studio labs-studio">
-    <header className="masthead"><div className="brand-lockup"><div><p className="wordmark">Skill Compiler<span>.</span></p><p className="brand-description">Skill Labs · optional extensions</p></div></div><a href="./" className="header-link">← Lesson studio</a></header>
-    <section className="lesson-header"><div className="lesson-identity"><p className="lesson-breadcrumb">Workspace / Skill Labs</p><h1>Better questions. Better lessons.</h1><p className="lesson-description">Small, independent tools for teachers and learners. None bypass the Teach → Debug → Learn review process.</p><span className="status-pill">{status.configured?(status.hosted?"Live · shared demo budget":`${status.remaining} local requests remaining`):"Offline · no cloud requests"}</span></div></section>
-    <div className="labs-grid"><aside className="panel lab-list" aria-label="Skill Labs">
-      {labs.map(l=><button key={l.id} aria-pressed={kind===l.id} className={"lab-option"+(kind===l.id?" active":"")} onClick={()=>setKind(l.id)}><span className="eyebrow">{l.product}</span><strong>{l.title}</strong><small>{l.desc}</small><small className="lab-evidence">{l.evidence}</small></button>)}
-    </aside>{kind==="voice"||kind==="cowork"?<AgentSetup key={kind} kind={kind}/>:<LabRunner key={kind} kind={kind} status={status} refresh={()=>void refresh()}/>}</div>
+    <Header chip={status.configured?(status.hosted?"Live · shared demo budget":`${status.remaining} local requests remaining`):"Offline · no cloud requests"}
+      nav={<nav className="stage-nav pair" aria-label="Sections" style={{"--i":1} as CSSProperties}>
+        <span className="stage-thumb" aria-hidden="true"/>
+        <a href="./">Lesson studio</a><span aria-current="page">Skill Labs</span>
+      </nav>}
+      menu={()=><div className="menu-group">
+        <a href="https://github.com/Abm32/skill-compiler#private-live-studio-recommended-for-your-own-lesson" className="menu-item"><Icon name="labs"/>Run the labs privately<Arrow/></a>
+        <a href="https://github.com/Abm32/skill-compiler" className="menu-item"><Icon name="link"/>GitHub<Arrow/></a>
+      </div>}/>
+    <section className="lesson-bar"><div className="lesson-identity"><p className="lesson-breadcrumb"><span>Skill Labs</span><span className="language-pair">optional extensions</span></p><h1>Better questions. Better lessons.</h1><p className="lesson-description">Small, independent tools for teachers and learners. None bypass the Teach → Debug → Learn review process.</p></div></section>
+    <div className="labs-grid"><div className="lab-list" role="group" aria-label="Skill Labs">
+      {labs.map((l,i)=><button key={l.id} data-tilt="" aria-pressed={kind===l.id} style={{"--n":i} as CSSProperties} className={"lab-option"+(kind===l.id?" active":"")+(l.id==="voice"||l.id==="cowork"?" workspace":"")} onClick={e=>{setKind(l.id);e.currentTarget.scrollIntoView({inline:"center",block:"nearest",behavior:"smooth"});}}><span className="lab-product"><i>0{i+1}</i>{l.product}</span><strong>{l.title}</strong><small>{l.desc}</small><small className="lab-evidence">{l.evidence}</small></button>)}
+    </div>{kind==="voice"||kind==="cowork"?<AgentSetup key={kind} kind={kind}/>:<LabRunner key={kind} kind={kind} status={status} refresh={()=>void refresh()}/>}</div>
     <footer><strong>Skill Compiler · Optional research prototypes</strong><p>The static preview does not invoke providers; a hosted live demo runs four labs under a shared credit cap. The four core Sarvam integrations remain in the lesson studio; workspace agent setup and live lab calls are separately verified. No learner outcomes are implied.</p></footer>
   </main>;
 }

@@ -6,6 +6,8 @@ for (const {code, name} of studioLanguages.filter(l=>l.code!=="en-IN")) test(`of
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
   const graph=paperParcelDraft(code);
+  // Project actions now live behind the header menu.
+  await page.getByRole("button",{name:"Menu"}).click();
   await page.getByLabel("New synthetic practice").selectOption(code);
   await page.getByRole("button",{name:"Load sample",exact:true}).click();
   await expect(page.getByRole("alert").filter({hasText:"Replace this local project"})).toBeVisible();
@@ -50,6 +52,8 @@ test("changing practice language requires confirmation; cancel preserves a saved
   await page.getByTestId("review-source").click();
   await page.getByTestId("review-translation").click();
   await page.getByTestId("publish").click();
+  // Project actions now live behind the header menu.
+  await page.getByRole("button",{name:"Menu"}).click();
   await page.getByLabel("New synthetic practice").selectOption("od-IN");
   await page.getByRole("button",{name:"Load sample",exact:true}).click();
   await expect(page.getByRole("alert").filter({hasText:"including releases"})).toBeVisible();
