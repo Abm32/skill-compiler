@@ -28,3 +28,5 @@ jobs:
       - run: node --import tsx scripts/check-static-export.ts
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      # Last, so the static export in out/ that the steps above checked is left untouched.
+      - run: npm run build:live
