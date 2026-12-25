@@ -1,4 +1,6 @@
 import type { Graph, Step } from "./graph.ts";
+import { practiceTranslations } from "./fixture-translations.ts";
+import { isStudioLanguage, type StudioLanguage } from "./languages.ts";
 
 export const exampleCorrection = {
   nodeId: "tuck",
@@ -54,25 +56,44 @@ const paperParcel: ExampleStep[] = [
   },
 ];
 
-export function paperParcelDraft(): Graph {
+export function exampleCorrectionFor(targetLanguage: string) {
+  if (!isStudioLanguage(targetLanguage)) return undefined;
+  const learnerCue = targetLanguage === "en-IN" ? exampleCorrection.learnerCue
+    : targetLanguage === "ml-IN" ? exampleCorrection.sourceCue
+    : practiceTranslations[targetLanguage].correction;
+  return { ...exampleCorrection, learnerCue };
+}
+
+export function paperParcelDraft(targetLanguage: StudioLanguage = "en-IN"): Graph {
+  const translated = targetLanguage === "en-IN" || targetLanguage === "ml-IN" ? undefined
+    : practiceTranslations[targetLanguage];
+  const title = translated?.title ?? (targetLanguage === "ml-IN"
+    ? "ഒഴിഞ്ഞ കടലാസ് പൊതി മടക്കുക" : "Fold an empty paper parcel");
+  const localizedCue = translated ? { fold: translated.cues[0], check: translated.cues[1], retuck: translated.cues[2] } : undefined;
+  const branches = translated?.branches ?? (targetLanguage === "ml-IN"
+    ? ["മേൽമൂല പുറത്തു കാണുന്നു", "മേൽമൂല പുറത്തു കാണുന്നില്ല"]
+    : ["The top point is visible", "The top point is hidden"]);
   const segments = paperParcel.map(({ id, original, sourceCue }) => ({
     id: `source-${id}`,
     text: [original, sourceCue].filter(Boolean).join(" "),
   }));
-  const nodes = paperParcel.map(({ id, kind, original, english, sourceCue, learnerCue }) => ({
-    id, kind, instruction: original, translation: english, cue: learnerCue ?? "",
+  const nodes = paperParcel.map(({ id, kind, original, english, sourceCue, learnerCue }, index) => ({
+    id, kind, instruction: original,
+    translation: translated?.steps[index] ?? (targetLanguage === "ml-IN" ? original : english),
+    cue: localizedCue ? localizedCue[id as keyof typeof localizedCue] ?? ""
+      : (targetLanguage === "ml-IN" ? sourceCue : learnerCue) ?? "",
     anchor: { segmentId: `source-${id}`, quote: original },
     ...(sourceCue ? { cueAnchor: { segmentId: `source-${id}`, quote: sourceCue } } : {}),
   }));
   return {
-    title: "Fold an empty paper parcel", sourceLanguage: "ml-IN", targetLanguage: "en-IN",
+    title, sourceLanguage: "ml-IN", targetLanguage,
     segments, nodes,
     edges: [
       { from: "start", to: "fold", label: "" },
       { from: "fold", to: "tuck", label: "" },
       { from: "tuck", to: "check", label: "" },
-      { from: "check", to: "retuck", label: "The top point is visible" },
-      { from: "check", to: "finish", label: "The top point is hidden" },
+      { from: "check", to: "retuck", label: branches[0]! },
+      { from: "check", to: "finish", label: branches[1]! },
       { from: "retuck", to: "finish", label: "" },
     ],
   };

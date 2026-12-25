@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { z } from 'zod';
 import { graphRevision, parseGraph, validateGraph, type Graph } from './graph.ts';
 import { sourceQuoteTimings, type SourceTiming } from './source-timings.ts';
+import { isStudioLanguage } from './languages.ts';
 
 export class OperatorError extends Error {}
 
@@ -11,10 +12,6 @@ const textLanguages = new Set([
   'as-IN', 'bn-IN', 'brx-IN', 'doi-IN', 'en-IN', 'gu-IN', 'hi-IN', 'kn-IN',
   'kok-IN', 'ks-IN', 'mai-IN', 'ml-IN', 'mni-IN', 'mr-IN', 'ne-IN', 'od-IN',
   'pa-IN', 'sa-IN', 'sat-IN', 'sd-IN', 'ta-IN', 'te-IN', 'ur-IN',
-]);
-const speechLanguages = new Set([
-  'bn-IN', 'en-IN', 'gu-IN', 'hi-IN', 'kn-IN', 'ml-IN',
-  'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN',
 ]);
 
 const anchor = z.object({
@@ -261,7 +258,7 @@ export class Sarvam {
     }
     const node = graph.nodes.find(step => step.id === nodeId);
     if (!node || !node.translation.trim()) throw new OperatorError('Select a release step with a reviewed translation.');
-    if (!speechLanguages.has(graph.targetLanguage)) throw new OperatorError('Speech is unavailable for this target language.');
+    if (!isStudioLanguage(graph.targetLanguage)) throw new OperatorError('Speech is unavailable for this target language.');
     const text = [...new Set([node.translation.trim(), node.cue.trim()].filter(Boolean))].join('\n');
     if (text.length > 400) throw new OperatorError('Select a step with up to 400 characters of learner text.');
     const result = readSchema(speech, await this.#post('/text-to-speech', {

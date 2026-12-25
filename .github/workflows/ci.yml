@@ -26,5 +26,13 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: node --import tsx scripts/check-static-export.ts
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-core
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: multilingual-practice-screenshots
+          path: test-results/**/language-*.png
+          if-no-files-found: ignore
+          retention-days: 14

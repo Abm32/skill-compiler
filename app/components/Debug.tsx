@@ -1,6 +1,8 @@
+import { htmlLanguageTag } from "../../src/languages";
 import { useState, type FormEvent } from "react";
 import type { Graph, validateGraph } from "../../src/graph";
-import { exampleCorrection, releaseIssues, type Project } from "../../src/project";
+import { releaseIssues, type Project } from "../../src/project";
+import { exampleCorrectionFor } from "../../src/fixture";
 import { Arrow, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
 import type { Step } from "./common";
 
@@ -21,7 +23,8 @@ function CueEditor({ graph, node, onSave }: {
 }) {
   const [source, setSource] = useState(node.cueAnchor?.quote ?? "");
   const [target, setTarget] = useState(node.cue ?? "");
-  const canUseExample = includesSampleSource(graph) && node.id === exampleCorrection.nodeId;
+  const example = exampleCorrectionFor(graph.targetLanguage);
+  const canUseExample = example && includesSampleSource(graph) && node.id === example.nodeId;
   const changed = source.trim() !== (node.cueAnchor?.quote ?? "") || target.trim() !== (node.cue ?? "");
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -32,15 +35,15 @@ function CueEditor({ graph, node, onSave }: {
       <h3>Teacher clarification</h3>
       <p className="field-note">What can the learner see or feel when this step is right? Save the teacher’s exact words as a new source anchor.</p>
       {canUseExample && <button type="button" className="text-button" data-testid="use-example" onClick={() => {
-        setSource(exampleCorrection.sourceCue);
-        setTarget(exampleCorrection.learnerCue);
+        setSource(example.sourceCue);
+        setTarget(example.learnerCue);
       }}>Use example cue</button>}
       <label className="field">Teacher’s source cue <span className="field-language">{languageName(graph.sourceLanguage)}</span>
-        <textarea data-testid="source-cue" lang={graph.sourceLanguage} value={source} rows={2}
+        <textarea data-testid="source-cue" lang={htmlLanguageTag(graph.sourceLanguage)} value={source} rows={2}
           onChange={(event) => setSource(event.target.value)} required />
       </label>
       <label className="field">Learner cue <span className="field-language">{languageName(graph.targetLanguage)}</span>
-        <textarea data-testid="learner-cue" lang={graph.targetLanguage} value={target} rows={2}
+        <textarea data-testid="learner-cue" lang={htmlLanguageTag(graph.targetLanguage)} value={target} rows={2}
           onChange={(event) => setTarget(event.target.value)} required />
       </label>
       <button type="submit" data-testid="save-cue" className="btn primary"
@@ -58,7 +61,7 @@ function TranslationEditor({ node, language, onSave }: {
       <summary>Edit learner translation</summary>
       <form onSubmit={(event) => { event.preventDefault(); onSave(node.id, wording); }}>
         <label className="field">Learner instruction <span className="field-language">{languageName(language)}</span>
-          <textarea data-testid="translation-input" lang={language} rows={3} value={wording}
+          <textarea data-testid="translation-input" lang={htmlLanguageTag(language)} rows={3} value={wording}
             onChange={(event) => setWording(event.target.value)} required />
         </label>
         <button type="submit" className="btn secondary" data-testid="save-translation"
@@ -78,20 +81,20 @@ function EvidenceComparison({ graph }: { graph: Graph }) {
           <div className="comparison-columns">
             <div>
               <span className="eyebrow">{languageName(graph.sourceLanguage)} · teacher</span>
-              <p lang={graph.sourceLanguage}>{node.instruction || "Source instruction needed"}</p>
-              {node.anchor?.quote && <p className="quote-caption" lang={graph.sourceLanguage}><code>{node.anchor.segmentId}</code> {node.anchor.quote}</p>}
-              {node.cueAnchor && <p className="quote-caption" lang={graph.sourceLanguage}><code>{node.cueAnchor.segmentId}</code> {node.cueAnchor.quote}</p>}
+              <p lang={htmlLanguageTag(graph.sourceLanguage)}>{node.instruction || "Source instruction needed"}</p>
+              {node.anchor?.quote && <p className="quote-caption" lang={htmlLanguageTag(graph.sourceLanguage)}><code>{node.anchor.segmentId}</code> {node.anchor.quote}</p>}
+              {node.cueAnchor && <p className="quote-caption" lang={htmlLanguageTag(graph.sourceLanguage)}><code>{node.cueAnchor.segmentId}</code> {node.cueAnchor.quote}</p>}
             </div>
             <div>
               <span className="eyebrow">{languageName(graph.targetLanguage)} · learner</span>
-              <p lang={graph.targetLanguage}>{node.translation || "Translation needed"}</p>
-              {node.cue && <p className="quote-caption" lang={graph.targetLanguage}>{node.cue}</p>}
+              <p lang={htmlLanguageTag(graph.targetLanguage)}>{node.translation || "Translation needed"}</p>
+              {node.cue && <p className="quote-caption" lang={htmlLanguageTag(graph.targetLanguage)}>{node.cue}</p>}
             </div>
           </div>
           {node.kind === "choice" && <div className="quote-caption" data-testid={`review-choices-${node.id}`}>
             <p className="eyebrow">Review branch conditions</p>
             <ul>{graph.edges.filter(edge=>edge.from===node.id).map((edge,i)=>
-              <li key={i}>{edge.label || "(missing condition)"} <Arrow/> {stepName(edge.to)}</li>)}</ul>
+              <li key={i}><span lang={edge.label ? htmlLanguageTag(graph.targetLanguage) : undefined}>{edge.label || "(missing condition)"}</span> <Arrow/> {stepName(edge.to)}</li>)}</ul>
           </div>}
         </li>)}
       </ol>
@@ -144,11 +147,11 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
           {selected && <>
             <div className="step-evidence">
               <div className="evidence-language original-evidence"><span className="eyebrow">{languageName(graph.sourceLanguage)} · source anchor {selected.anchor?.segmentId && <>· <code>{selected.anchor.segmentId}</code></>}</span>
-              <p lang={graph.sourceLanguage}>{segment
+              <p lang={htmlLanguageTag(graph.sourceLanguage)}>{segment
                 ? <SourceQuote text={segment.text} quote={selected.anchor?.quote} />
                 : selected.instruction || "Source anchor needed"}</p></div>
               <div className="evidence-language learner-evidence"><span className="eyebrow">{languageName(graph.targetLanguage)} · learner instruction</span>
-              <p lang={graph.targetLanguage}>{selected.translation || "Translation needed"}</p></div>
+              <p lang={htmlLanguageTag(graph.targetLanguage)}>{selected.translation || "Translation needed"}</p></div>
             </div>
             <CueEditor key={JSON.stringify([selected.id, selected.cueAnchor, selected.cue])} graph={graph} node={selected} onSave={onSaveCue} />
             <TranslationEditor key={JSON.stringify([selected.id, selected.translation])} node={selected} language={graph.targetLanguage} onSave={onSaveTranslation} />
