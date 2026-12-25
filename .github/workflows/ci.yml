@@ -36,7 +36,6 @@ jobs:
           path: test-results/**/language-*.png
           if-no-files-found: ignore
           retention-days: 14
-
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
@@ -44,3 +43,5 @@ jobs:
           path: test-results/**/skill-labs-preview.png
           if-no-files-found: ignore
           retention-days: 14
+      # Last, so the static export in out/ that the steps above checked is left untouched.
+      - run: npm run build:live
