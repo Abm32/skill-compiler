@@ -274,14 +274,14 @@ test("local operator lists the draft review as available or not configured, and 
   let calls=0;
   const labs=createLabsOperator(noLab,undefined,async()=>{calls++;return JSON.stringify([first]);});
   await withLocal({labs},async({status,post}) => {
-    assert.deepEqual(await status(),{available:true,configured:true,remaining:12,teacherQa:"not_configured"});
+    assert.deepEqual(await status(),{available:true,configured:true,remaining:12,teacherQa:"not_configured",voiceCheckin:"not_configured"});
     const response=await post({kind:"teacher-qa",consent:true,graph});
     assert.equal(response.status,503);
     assert.match((await response.json() as {error:string}).error,/SARVAM_TEACHER_QA_AGENT_ID/);
   });
   assert.equal(calls,0);
   await withLocal({labs,teacherQa:true},async({status,post}) => {
-    assert.deepEqual(await status(),{available:true,configured:true,remaining:12,teacherQa:"available"});
+    assert.deepEqual(await status(),{available:true,configured:true,remaining:12,teacherQa:"available",voiceCheckin:"not_configured"});
     assert.equal((await post({kind:"teacher-qa",graph})).status,400);
     assert.equal((await post({kind:"teacher-qa",consent:false,graph})).status,400);
     assert.equal(calls,0);
