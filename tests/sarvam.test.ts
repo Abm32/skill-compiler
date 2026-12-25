@@ -37,6 +37,7 @@ test("adapter uses exact provider endpoint and preserves source quotes; translat
   assert.equal(result.graph.nodes[0]!.translation,"Place a square sheet.");
   assert.deepEqual(validateGraph(result.graph),[]);
   assert.equal("review" in result,false);
+  assert.equal("sourceTimings" in result,false);
 });
 test("hallucinated quotes reject before translation or review", async () => {
   const copy=structuredClone(proposal);

@@ -7,10 +7,13 @@ import { once } from "node:events";
 import { test } from "node:test";
 import { createLocalOperator, type LocalProvider } from "../src/local-operator.ts";
 import { paperParcelDraft } from "../src/fixture.ts";
+import { Sarvam } from "../src/sarvam.ts";
+import { editCue, exportDraft, exportRelease, importDraft, publish, reviewDraft } from "../src/project.ts";
+import { silentPcmFixture } from "./fixtures/silent-pcm.ts";
 import { Buffer } from "node:buffer";
 
 const sample={consent:true,transcript:"Fold the paper.",sourceLanguage:"en-IN",targetLanguage:"en-IN"};
-async function withServer(fn:(context:{base:string;cookie:string;calls:()=>number})=>Promise<void>, options?:{provider?:boolean;maxCalls?:number}){
+async function withServer(fn:(context:{base:string;cookie:string;calls:()=>number})=>Promise<void>, options?:{provider?:false|LocalProvider;maxCalls?:number}){
   const dir=await mkdtemp(join(tmpdir(),"skill-operator-test-"));
   await writeFile(join(dir,"index.html"),"<h1>Local skill studio</h1>");
   let handler:RequestListener=(_q,res)=>{res.statusCode=503;res.end();};
@@ -20,7 +23,7 @@ async function withServer(fn:(context:{base:string;cookie:string;calls:()=>numbe
   server.listen(0,"127.0.0.1");await once(server,"listening");
   const address=server.address();assert.ok(address&&typeof address!=="string");
   const base="http://127.0.0.1:"+address.port;
-  handler=createLocalOperator({origin:base,staticDir:dir,provider:options?.provider===false?undefined:provider,maxCalls:options?.maxCalls??12,cooldownMs:0});
+  handler=createLocalOperator({origin:base,staticDir:dir,provider:options?.provider===false?undefined:options?.provider??provider,maxCalls:options?.maxCalls??12,cooldownMs:0});
   try{
     const res=await fetch(base+"/");assert.equal(res.status,200);
     const setCookie=res.headers.get("set-cookie")!;
@@ -96,4 +99,55 @@ test("different Host and foreign fetch-site headers are denied; request byte cap
     assert.equal((await post(base,cookie,large)).status,413);
     assert.equal(calls(),0);
   });
+});
+
+test("recording compilation returns optional source timings only in the operator response", async () => {
+  const original = "മടക്കുക.\nനോക്കൂ!";
+  const words = [
+    { text: "മടക്കുക.", start: 0.01, end: 0.04 },
+    { text: "നോക്കൂ!", start: 0.05, end: 0.1 },
+  ];
+  const anchors = words.map(({ text }, i) => ({ segmentId: "s" + (i + 1), quote: text }));
+  const proposal = {
+    title: "Paper fold",
+    nodes: [
+      { id: "fold", kind: "start", anchor: anchors[0] },
+      { id: "check", kind: "finish", anchor: anchors[1] },
+    ],
+    edges: [{ from: "fold", to: "check", label: "" }],
+  };
+  let timingTrack: unknown = words;
+  const provider = new Sarvam("test-only", async (url, options) => {
+    if (String(url) === "https://api.sarvam.ai/speech-to-text") {
+      assert.ok(options?.body instanceof FormData);
+      assert.equal(options.body.get("timestamp_granularity"), "word");
+      return Response.json({ transcript: original, language_code: "ml-IN", words: timingTrack });
+    }
+    assert.equal(String(url), "https://api.sarvam.ai/v2/chat/completions");
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(proposal) } }] });
+  });
+  await withServer(async ({ base, cookie }) => {
+    const body = { consent: true, sourceLanguage: "ml-IN", targetLanguage: "ml-IN",
+      wavBase64: silentPcmFixture().toString("base64") };
+    const first = await post(base, cookie, body);
+    assert.equal(first.status, 200);
+    const result = await first.json();
+    assert.deepEqual(result.sourceTimings, anchors.map((anchor, i) => ({
+      ...anchor, startSeconds: words[i].start, endSeconds: words[i].end,
+    })));
+    assert.deepEqual(Object.keys(result).sort(), ["graph", "schemaVersion", "sourceTimings"]);
+    const project = importDraft(JSON.stringify(result));
+    const edited = editCue(project, "fold", "ഒരു മൂല.", "One corner.");
+    const released = publish(reviewDraft(reviewDraft(edited, "source"), "translation"));
+    assert.equal(exportDraft(edited).includes("sourceTimings"), false);
+    assert.equal(exportRelease(released, 1).includes("sourceTimings"), false);
+    assert.equal(JSON.stringify(released).includes("startSeconds"), false);
+
+    for (timingTrack of [undefined, [{ text: "wrong", start: 0, end: 0.1 }], [],
+      [words[0], { ...words[1], end: 0.101 }]]) {
+      const fallback = await post(base, cookie, body);
+      assert.equal(fallback.status, 200);
+      assert.deepEqual(await fallback.json(), { schemaVersion: 1, graph: result.graph });
+    }
+  }, { provider });
 });

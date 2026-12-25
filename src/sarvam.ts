@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { z } from 'zod';
 import { graphRevision, parseGraph, validateGraph, type Graph } from './graph.ts';
+import { sourceQuoteTimings, type SourceTiming } from './source-timings.ts';
 
 export class OperatorError extends Error {}
 
@@ -39,7 +40,9 @@ const completion = z.object({
     message: z.object({ content: z.string().min(1) }),
   })).length(1),
 });
-const transcription = z.object({ transcript: z.string().min(1), language_code: z.string() });
+const transcription = z.object({
+  transcript: z.string().min(1), language_code: z.string(), words: z.unknown().optional(),
+});
 const translation = z.object({ translated_text: z.string().trim().min(1).max(2_000) });
 const speech = z.object({ audios: z.array(z.string().min(1)).length(1) });
 const reviewedRelease = z.object({
@@ -176,28 +179,32 @@ export class Sarvam {
     }
   }
 
-  async #transcribe(clip: Uint8Array, sourceLanguage: string): Promise<string> {
+  async #transcribe(clip: Uint8Array, sourceLanguage: string) {
+    const samples = clipSamples(clip);
     const form = new FormData();
-    form.set('file', new Blob([clipSamples(clip)], { type: 'application/octet-stream' }), 'skill.pcm');
+    form.set('file', new Blob([samples], { type: 'application/octet-stream' }), 'skill.pcm');
     form.set('input_audio_codec', 'pcm_s16le');
     form.set('language_code', sourceLanguage);
     form.set('model', 'saaras:v4');
     form.set('mode', 'transcribe');
+    form.set('timestamp_granularity', 'word');
     const result = readSchema(transcription, await this.#post('/speech-to-text', form),
       'Sarvam returned an incomplete transcription.');
     if (result.language_code !== sourceLanguage) {
       throw new OperatorError('Transcription language does not match the requested source.');
     }
-    return result.transcript;
+    return { transcript: result.transcript, words: result.words, durationSeconds: samples.byteLength / 32_000 };
   }
 
-  async draft(input: DraftInput): Promise<{ schemaVersion: 1; graph: Graph }> {
+  async draft(input: DraftInput): Promise<{ schemaVersion: 1; graph: Graph; sourceTimings?: SourceTiming[] }> {
     const { sourceLanguage, targetLanguage } = input;
     if (!textLanguages.has(sourceLanguage) || !textLanguages.has(targetLanguage)) {
       throw new OperatorError('Choose supported Sarvam language codes, for example ml-IN and en-IN.');
     }
-    const transcript = 'transcript' in input ? input.transcript : await this.#transcribe(input.clip, sourceLanguage);
-    const segments = transcriptSegments(transcript);
+    const source = 'transcript' in input
+      ? { transcript: input.transcript }
+      : await this.#transcribe(input.clip, sourceLanguage);
+    const segments = transcriptSegments(source.transcript);
     const chat = await this.#post('/v2/chat/completions', {
       model: 'sarvam-105b', reasoning_effort: 'none', max_tokens: 2_000, temperature: 0.2,
       response_format: { type: 'json_object' },
@@ -239,7 +246,10 @@ export class Sarvam {
       node.translation = await translate(node.instruction);
       if (node.cueAnchor) node.cue = await translate(node.cueAnchor.quote);
     }
-    return { schemaVersion: 1, graph: readGraph(graph) };
+    const draft = readGraph(graph);
+    const sourceTimings = 'durationSeconds' in source
+      ? sourceQuoteTimings(draft, source.words, source.durationSeconds) : [];
+    return { schemaVersion: 1, graph: draft, ...(sourceTimings.length ? { sourceTimings } : {}) };
   }
 
   async speak(exported: unknown, nodeId: string): Promise<Buffer> {
