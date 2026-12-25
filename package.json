@@ -20,6 +20,7 @@
     "studio:local": "node --import tsx scripts/local-studio.ts"
   },
   "dependencies": {
+    "@sarvam/voice-agents-sdk": "0.0.42",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
