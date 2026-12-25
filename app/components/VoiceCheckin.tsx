@@ -44,7 +44,7 @@ export default function VoiceCheckin({ availability, onUse, onVoice }: Props) {
     const live = agent.current;
     agent.current = null;
     orb?.current?.style.setProperty("--level", "0");
-    void live?.stop().catch(() => undefined);
+    void live?.stop();
   }
   function finish(event: VoiceEvent) {
     stop();
@@ -67,13 +67,21 @@ export default function VoiceCheckin({ availability, onUse, onVoice }: Props) {
     if (!current()) return;
     setAsking(false);
     dispatch({ type: "start", at: Date.now() });
-    let live: { start: () => Promise<void>; stop: () => Promise<void>; waitForDisconnect: () => Promise<void> } | undefined;
+    let release: (() => Promise<void>) | undefined;
     try {
       // Loaded only here, after consent: the studio and the static demo never download the voice SDK.
       const sdk = await import("@sarvam/voice-agents-sdk/browser");
       if (!current()) return;
       const moving = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-      live = new sdk.ConversationAgent({
+      // The SDK's stop() releases only a microphone it already holds. When a session ends while the microphone
+      // is still being opened, the stream arrives afterwards and would stay live. So the opening is remembered,
+      // and the audio is stopped once more after it has settled.
+      const audio = new sdk.BrowserAudioInterface(16000), openMicrophone = audio.start.bind(audio);
+      let opening: Promise<void> = Promise.resolve();
+      audio.start = (...input: Parameters<typeof openMicrophone>) => opening = openMicrophone(...input).catch(error => {
+        if (current()) finish({ type: "refuse", problem: microphoneProblem(error) });
+      });
+      const live = new sdk.ConversationAgent({
         // The operator holds the key and the agent's identifiers; the values here are placeholders it ignores.
         apiKey: "",
         baseUrl: voiceCheckinBaseUrl,
@@ -83,7 +91,7 @@ export default function VoiceCheckin({ availability, onUse, onVoice }: Props) {
           interaction_type: sdk.InteractionType.CALL, user_identifier_type: "custom", user_identifier: "practice-learner",
           input_sample_rate: 16000, output_sample_rate: 16000,
         },
-        audioInterface: new sdk.BrowserAudioInterface(16000),
+        audioInterface: audio,
         transcriptCallback: async message => { if (current()) dispatch({ type: "line", role: message.role, content: message.content }); },
         stateCallback: state => {
           if (!current()) return;
@@ -93,14 +101,19 @@ export default function VoiceCheckin({ availability, onUse, onVoice }: Props) {
         audioLevelCallback: level => { if (current() && moving) orb?.current?.style.setProperty("--level", Math.min(1, level.rms * 5).toFixed(2)); },
         endCallback: async () => { if (current()) finish({ type: "end", reason: "agent" }); },
       });
-      agent.current = live;
+      release = async () => {
+        await live.stop().catch(() => undefined);
+        await opening;
+        await audio.stop().catch(() => undefined);
+      };
+      agent.current = { stop: release };
       await live.start();
       // start() opens the socket even if the session was ended while its address was being fetched.
-      if (!current()) { await live.stop().catch(() => undefined); return; }
+      if (!current()) { await release(); return; }
       void live.waitForDisconnect().then(() => { if (current()) finish({ type: "end", reason: "dropped" }); });
     } catch (error) {
       if (current()) finish({ type: "refuse", problem: addressProblem(error) });
-      else void live?.stop().catch(() => undefined);
+      else void release?.();
     }
   }
 
