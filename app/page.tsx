@@ -162,7 +162,7 @@ export default function Home() {
     <div className={`workspace-grid ${mode.toLowerCase()}-grid`}>
       <aside className="rail" aria-label="Compiler agent"><Agent {...voice} orbRef={orb} ack={ack}/><div className="rail-slot" ref={setSlot}/></aside>
       {mode==="Teach"&&<Teach key={studioEpoch} graph={project.draft} selected={node} issues={issues} onSelect={setSelected} onDebug={openDebug} onDraft={acceptOperatorDraft}/>}
-      {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{change(p=>editCue(p,id,s,t));}} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Translation updated. Review this revision again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind));}} onPublish={()=>{if(change(p=>publish(p))){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
+      {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onProblem={text=>note(text,true)} onSaveCue={(id,s,t)=>{change(p=>editCue(p,id,s,t));}} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Translation updated. Review this revision again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind));}} onPublish={()=>{if(change(p=>publish(p))){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
       {mode==="Learn"&&<Learn project={project} version={version} onVersion={setVersion} onReport={(v,id,message)=>{change(p=>reportStuck(p,v,id,message),"Question saved against release v"+v+".");}} onDebug={openDebug} onExport={v=>downloadText(exportRelease(project,v),"skill-release-v"+v+".json")}/>}
     </div>
     </AgentStage.Provider>

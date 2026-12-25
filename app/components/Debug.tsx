@@ -1,11 +1,13 @@
 import { htmlLanguageTag } from "../../src/languages";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Graph, validateGraph } from "../../src/graph";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { graphRevision, type Graph, type validateGraph } from "../../src/graph";
+import { isStaleReview, type TeacherQaAvailability, type TeacherQaCandidate, type TeacherQaResult } from "../../src/labs/teacher-qa";
 import { releaseIssues, type Project } from "../../src/project";
 import { exampleCorrectionFor } from "../../src/fixture";
 import { Rail, Say, type OrbState } from "./Agent";
 import { Arrow, Icon, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
 import type { Step } from "./common";
+import { labStatus, localRequest } from "./local-client";
 
 type Props = {
   project: Project;
@@ -17,7 +19,14 @@ type Props = {
   onReview: (kind: "source" | "translation") => void;
   onPublish: () => void;
   onLearn: (version: number) => void;
+  onProblem: (text: string) => void;
 };
+
+/** Bring a panel under the header, unless its top is already comfortably on screen. */
+function bringIntoView(panel: HTMLElement | null) {
+  const top = panel?.getBoundingClientRect().top ?? 0;
+  if (top < 0 || top > innerHeight * .4) panel?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 
 function CueEditor({ graph, node, needed, onSave }: {
   graph: Graph; node: Step; needed: boolean; onSave: Props["onSaveCue"];
@@ -114,11 +123,8 @@ function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "pro
   const awaiting = !structuralBlockers && !released && !project.review.source;
   const wasAwaiting = useRef(awaiting);
   useEffect(() => {
-    if (awaiting && !wasAwaiting.current) requestAnimationFrame(() => {
-      // Only when the top of the panel, where the review buttons are, is not already on screen.
-      const top = panel.current?.getBoundingClientRect().top ?? 0;
-      if (top < 0 || top > innerHeight * .4) panel.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    });
+    // Only when the top of the panel, where the review buttons are, is not already on screen.
+    if (awaiting && !wasAwaiting.current) requestAnimationFrame(() => bringIntoView(panel.current));
     wasAwaiting.current = awaiting;
   }, [awaiting]);
   // Only the next thing to do is dressed as the primary action.
@@ -152,8 +158,152 @@ function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "pro
   );
 }
 
-export default function Debug({ project, selected, issues, onSelect, onSaveCue, onSaveTranslation, onReview, onPublish, onLearn }: Props) {
+type DraftReview =
+  | { phase: "idle" | "consent" | "discarded" }
+  | { phase: "running"; revision: string }
+  | { phase: "result"; result: TeacherQaResult };
+
+const reviewUnavailable: Record<Exclude<TeacherQaAvailability, "available"> | "offline", string> = {
+  offline: "Runs only on the private local operator",
+  refused: "Not available on the shared demo: no known price",
+  not_configured: "Private operator has no reviewer agent configured",
+};
+
+/**
+ * "Review draft": one consented request to an independent reviewer agent. Its reply only ever points at places
+ * in this exact draft revision; a changed draft discards it, and nothing here can edit or approve a lesson.
+ */
+function useDraftReview(graph: Graph, onProblem: Props["onProblem"]) {
+  const [availability, setAvailability] = useState<TeacherQaAvailability | "offline">("offline");
+  const [review, setReview] = useState<DraftReview>({ phase: "idle" });
+  const [agreedTo, setAgreedTo] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const revision = useMemo(() => graphRevision(graph), [graph]);
+  useEffect(() => {
+    let mounted = true;
+    void labStatus().then(status => { if (mounted) setAvailability(status?.teacherQa ?? "offline"); });
+    return () => { mounted = false; request.current?.abort(); };
+  }, []);
+  // The draft moved on under a running or finished review: its suggestions no longer describe what is on screen.
+  // It stays discarded even if a later edit happens to restore the same words.
+  const stale = review.phase === "running" ? review.revision !== revision
+    : review.phase === "result" && isStaleReview(review.result, graph);
+  useEffect(() => {
+    if (!stale) return;
+    request.current?.abort();
+    setReview({ phase: "discarded" });
+  }, [stale]);
+  const discarded = stale || review.phase === "discarded";
+  // The orb shows the failure for a moment, then is ready again.
+  useEffect(() => {
+    if (!failed) return;
+    const timer = setTimeout(() => setFailed(false), 1800);
+    return () => clearTimeout(timer);
+  }, [failed]);
+  async function send() {
+    if (availability !== "available" || agreedTo !== revision || request.current) return;
+    const current = new AbortController();
+    request.current = current;
+    setAgreedTo(undefined);
+    setFailed(false);
+    setReview({ phase: "running", revision });
+    try {
+      const response = await localRequest("lab", { kind: "teacher-qa", consent: true, graph }, current.signal);
+      const result = await response.json() as TeacherQaResult;
+      if (current.signal.aborted) return;
+      if (typeof result.graphRevision !== "string" || !Array.isArray(result.candidates)) throw new Error("The reviewer sent an unreadable reply.");
+      setReview({ phase: "result", result });
+    } catch (error) {
+      if (current.signal.aborted) return;
+      setReview({ phase: "idle" });
+      setFailed(true);
+      onProblem(error instanceof Error ? error.message : "The review did not run.");
+    } finally {
+      if (request.current === current) request.current = null;
+    }
+  }
+  return {
+    availability, failed, discarded,
+    phase: discarded ? "idle" as const : review.phase,
+    result: review.phase === "result" && !stale ? review.result : undefined,
+    agreed: agreedTo === revision,
+    agree: (yes: boolean) => setAgreedTo(yes ? revision : undefined),
+    toggle: () => setReview(now => now.phase === "consent" ? { phase: "idle" } : { phase: "consent" }),
+    send,
+    cancel: () => { request.current?.abort(); setReview({ phase: "idle" }); },
+  };
+}
+
+/** The quiet entry point beside the step inspector. Only a reachable, configured private operator makes it a button. */
+function ReviewDraft({ look }: { look: ReturnType<typeof useDraftReview> }) {
+  const running = look.phase === "running";
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasRunning = useRef(false);
+  // When the Cancel control leaves with the request, keyboard focus returns to where the review was started.
+  useEffect(() => {
+    if (wasRunning.current && !running && document.activeElement === document.body) opener.current?.focus({ preventScroll: true });
+    wasRunning.current = running;
+  }, [running]);
+  if (look.availability !== "available") return <p className="second-look-off"><b>Review draft</b> {reviewUnavailable[look.availability]}</p>;
+  return (
+    <div className="second-look">
+      {running ? <div className="second-look-row">
+        <button type="button" className="btn secondary" autoFocus onClick={look.cancel}>Cancel review</button>
+        <p className="field-note">The draft is with the reviewer. Editing it now discards the review.</p>
+      </div> : <div className="second-look-row">
+        <button ref={opener} type="button" className="btn secondary" aria-expanded={look.phase === "consent"} aria-controls="review-consent"
+          onClick={look.toggle}>Review draft</button>
+        <p className="field-note">An independent reviewer agent reads the draft and may point at up to three places worth a second look. It cannot change or approve anything.</p>
+      </div>}
+      {look.phase === "consent" && <form id="review-consent" className="second-look-consent" onSubmit={(event) => { event.preventDefault(); void look.send(); }}>
+        <label className="consent"><input type="checkbox" autoFocus checked={look.agreed} onChange={(event) => look.agree(event.target.checked)} />
+          I have permission to send this draft to Sarvam and understand it is cloud-processed. Suggestions are for review.</label>
+        <button type="submit" className="btn secondary" disabled={!look.agreed}>Send draft to reviewer</button>
+      </form>}
+      <p role="status" className="second-look-status">{look.discarded ? "The draft changed, so the earlier review was discarded."
+        : look.result ? "Review finished. See Reviewer suggestions." : ""}</p>
+    </div>
+  );
+}
+
+/** The step a suggestion talks about: one anchored to its segment, preferring the anchor that shares the quoted words. */
+function stepFor(graph: Graph, { segmentId, quote }: TeacherQaCandidate) {
+  const anchors = (node: Step) => [node.anchor, node.cueAnchor].filter(anchor => anchor?.segmentId === segmentId);
+  const onSegment = graph.nodes.filter(node => anchors(node).length);
+  return onSegment.find(node => anchors(node).some(anchor => anchor!.quote.includes(quote) || quote.includes(anchor!.quote))) ?? onSegment[0];
+}
+
+function ReviewerSuggestions({ graph, result, onSelect }: { graph: Graph; result: TeacherQaResult; onSelect: Props["onSelect"] }) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { requestAnimationFrame(() => bringIntoView(panel.current)); }, []);
+  const dropped = Object.values(result.rejected ?? {}).reduce((sum, count) => sum + count, 0);
+  const mismatched = (result.rejected?.quote_not_in_segment ?? 0) + (result.rejected?.unknown_segment ?? 0);
+  return (
+    <section ref={panel} className="panel quiet reviewer-panel" aria-labelledby="reviewer-heading">
+      <header className="panel-head"><div><p className="eyebrow">Independent reviewer</p><h2 id="reviewer-heading">Reviewer suggestions</h2></div></header>
+      {result.candidates.length ? <ol className="suggestions">{result.candidates.map((candidate, index) => {
+        const segment = graph.segments.find(item => item.id === candidate.segmentId);
+        const node = stepFor(graph, candidate);
+        return <li key={index}>
+          <p className="concern">{candidate.concern}</p>
+          <span className="meta">{node ? stepName(node.id) : "No step uses this segment"} · <code>{candidate.segmentId}</code></span>
+          <p className="suggestion-source" lang={htmlLanguageTag(graph.sourceLanguage)}><SourceQuote text={segment?.text ?? candidate.quote} quote={candidate.quote} /></p>
+          <button type="button" className="text-button" data-testid={`inspect-suggestion-${index}`} disabled={!node}
+            onClick={() => { onSelect(node!.id); bringIntoView(document.querySelector<HTMLElement>(".editor-panel")); }}>Inspect this step <Arrow /></button>
+        </li>;
+      })}</ol> : <p className="no-suggestions">The reviewer raised nothing it could tie to the teacher’s exact words.{result.reason && " Its reply was " + (result.reason === "empty_reply" ? "empty." : "not a list of suggestions.")}</p>}
+      <p className="field-note">Suggestions only. No lesson has changed.</p>
+      {dropped > 0 && <p className="field-note">{dropped} {dropped === 1 ? "suggestion was" : "suggestions were"} discarded because {mismatched === dropped
+        ? (dropped === 1 ? "its quote" : "their quotes") + " did not match the draft."
+        : "the quotes did not match the draft, or the items were malformed, repeated or over the limit of three."}</p>}
+    </section>
+  );
+}
+
+export default function Debug({ project, selected, issues, onSelect, onSaveCue, onSaveTranslation, onReview, onPublish, onLearn, onProblem }: Props) {
   const graph = project.draft;
+  const look = useDraftReview(graph, onProblem);
   const segment = graph.segments.find((item) => item.id === selected?.anchor?.segmentId);
   const blockers = releaseIssues(project);
   const blocked = (code: string) => blockers.some(issue => issue.code === code);
@@ -176,6 +326,11 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
   else if (blocked("SOURCE_REVIEW_REQUIRED")) line = "Every step has something to look for. Read the teacher’s words, then verify the source.";
   else if (blocked("TRANSLATION_REVIEW_REQUIRED")) line = "Source verified. Now read the learner wording, then verify the translation.";
   else line = `Both languages are reviewed. Release v${(latest?.version ?? 0) + 1} when you are ready.`;
+  // Only while a request is really in flight; a failed one shows on the orb for a moment and the stage's own sentence stays.
+  if (look.phase === "running") {
+    state = "thinking";
+    line = "An independent reviewer is reading the draft.";
+  } else if (look.failed) state = "error";
   const gate = [
     { label: "Cues", done: !issues.length },
     { label: "Source", done: !blocked("SOURCE_REVIEW_REQUIRED") },
@@ -203,6 +358,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
               {graph.nodes.map((node, index) => <option key={`${node.id}-${index}`} value={node.id}>{stepName(node.id)} · {node.kind}</option>)}
             </select>
           </label></header>
+          <ReviewDraft look={look} />
           {selected && <>
             <div className="step-evidence">
               <div className="evidence-language original-evidence"><span className="eyebrow">{languageName(graph.sourceLanguage)} · source anchor {selected.anchor?.segmentId && <>· <code>{selected.anchor.segmentId}</code></>}</span>
@@ -229,6 +385,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
           })}</ul>
         </section>}
       </div>
+      {look.result && <ReviewerSuggestions graph={graph} result={look.result} onSelect={onSelect} />}
       <aside className="panel-stack" aria-label="Diagnostics and release checks">
         <ReviewPanel project={project} onReview={onReview} onPublish={onPublish} onLearn={onLearn} />
         <section className={`panel quiet diagnostics ${issues.length ? "has-issues" : "checks-clear"}`} aria-labelledby="diagnostics-heading">

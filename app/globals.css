@@ -289,7 +289,7 @@ main.studio::after { content: ""; position: fixed; z-index: 59; inset: 0 0 auto;
 .muted, .field-note, .panel-intro { color: var(--sub); font-size: .86rem; line-height: 1.55; }
 .count-chip { min-width: 34px; justify-content: center; padding: 7px 10px; color: var(--text); }
 .release-chip { color: #8fe9dc; border-color: rgba(28, 200, 180, .4); background: rgba(28, 200, 180, .08); }
-.segment-list, .map-list, .issue-list, .comparison-list, .reports, .gate, .progress-dots { list-style: none; padding: 0; margin: 0; }
+.segment-list, .map-list, .issue-list, .comparison-list, .reports, .suggestions, .gate, .progress-dots { list-style: none; padding: 0; margin: 0; }
 
 /* Pressables */
 .btn {
@@ -457,6 +457,32 @@ audio { width: 100%; max-width: 100%; height: 44px; margin-top: 12px; }
 .translation-form > form { padding-bottom: 4px; }
 /* A stuck learner's question sits right under the agent that points at it. */
 .report-first { order: -1; }
+/* Review draft: a second opinion, kept quieter than the cue form it sits above. */
+.second-look { margin-bottom: 16px; }
+/* While a cue is still missing, the second opinion waits at the foot of the inspector, clear of the form. */
+.editor-panel:has(> .cue-form.needs) { display: flex; flex-direction: column; }
+.editor-panel:has(> .cue-form.needs) > :is(.second-look, .second-look-off) { order: 1; margin: 20px 0 0; padding-top: 18px; border-top: 1px solid var(--line); }
+.second-look-row { display: flex; align-items: center; gap: 14px; }
+.second-look-row .btn { flex: none; }
+.second-look-row .field-note { margin: 0; font-size: .8rem; line-height: 1.45; }
+.second-look-consent { display: grid; justify-items: start; animation: rise .4s var(--spring) both; }
+.second-look-consent .consent { margin: 14px 0 12px; }
+.second-look-status { margin: 0; font-size: .86rem; line-height: 1.5; color: var(--text); }
+.second-look-status:not(:empty) { margin-top: 12px; }
+.second-look-off { margin: 0 0 16px; font-size: .8rem; line-height: 1.45; color: var(--sub); }
+.second-look-off b { margin-right: 8px; font: 500 .6875rem var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+/* What the reviewer pointed at wears the same tint as every other advisory result. */
+.reviewer-panel { border-color: rgba(28, 200, 180, .35); background: rgba(28, 200, 180, .04); }
+.suggestions .concern { margin: 0 0 8px; font-size: 1rem; line-height: 1.45; }
+.suggestion-source { margin: 8px 0 2px; color: var(--sub); line-height: 1.7; }
+.no-suggestions { margin: 0; line-height: 1.5; }
+.reviewer-panel > .field-note { margin: 12px 0 0; }
+@media (min-width: 1240px) {
+  /* The suggestions take the top of the right column; the step being inspected stays beside them. */
+  .debug-surface:has(> .reviewer-panel) { grid-template-rows: auto 1fr; }
+  .debug-surface:has(> .reviewer-panel) > .panel-stack:first-child { grid-row: 1 / span 2; }
+  .debug-surface > .reviewer-panel, .debug-surface > .reviewer-panel ~ aside { grid-column: 2; }
+}
 .gate { display: grid; grid-template-columns: 1fr 1fr 1.25fr .75fr; gap: 6px; }
 .gate li { position: relative; display: grid; gap: 9px; justify-items: start; font: 500 .6875rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--sub); }
 .gate li::before { content: ""; position: absolute; left: 30px; right: 0; top: 12px; height: 1px; background: var(--line-strong); }
@@ -489,13 +515,13 @@ audio { width: 100%; max-width: 100%; height: 44px; margin-top: 12px; }
 .publish-box .text-button { justify-self: start; }
 .blocker-list { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: .86rem; color: var(--sub); }
 .blocker-list li::marker { color: var(--ember); }
-.issue-list, .reports, .comparison-list { display: grid; gap: 10px; }
-.issue-list > li, .reports > li, .comparison-list > li { padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025); overflow-wrap: anywhere; }
+.issue-list, .reports, .suggestions, .comparison-list { display: grid; gap: 10px; }
+.issue-list > li, .reports > li, .suggestions > li, .comparison-list > li { padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025); overflow-wrap: anywhere; }
 .issue-list > li { border-color: rgba(255, 106, 61, .35); background: rgba(255, 106, 61, .06); }
 .issue-list p { margin: 8px 0 4px; font-size: .94rem; }
 .issue-code { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font: 500 .6875rem var(--mono); color: #ffa98c; }
 .issue-code code { color: inherit; font-size: 1em; padding: 3px 7px; border-radius: 6px; background: rgba(255, 106, 61, .14); }
-.issue-list .text-button, .reports .text-button { display: flex; }
+.issue-list .text-button, .reports .text-button, .suggestions .text-button { display: flex; }
 .has-issues .count-chip { color: #ffb59c; border-color: rgba(255, 106, 61, .5); background: rgba(255, 106, 61, .1); }
 .checks-clear .count-chip { color: #8fe9dc; border-color: rgba(28, 200, 180, .4); }
 .reports p { margin: 6px 0 2px; font-size: 1rem; }
@@ -661,6 +687,7 @@ footer p { max-width: 760px; }
   .editor-panel .picker-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .editor-panel > .cue-form.needs { order: -1; margin-top: 14px; padding: 14px 16px; }
   .editor-panel > .step-evidence { margin-top: 16px; }
+  .editor-panel > .second-look, .editor-panel > .second-look-off { margin: 16px 0 0; }
   .cue-form textarea { min-height: 3.1em; }
 }
 
@@ -714,6 +741,8 @@ footer p { max-width: 760px; }
   .step-picker { flex: 0 1 172px; }
   .picker-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .editor-panel > .step-evidence { margin-top: 16px; }
+  .editor-panel > .second-look, .editor-panel > .second-look-off { margin: 16px 0 0; }
+  .second-look-row { flex-direction: column; align-items: flex-start; gap: 10px; }
   /* Back and Next stay within reach above the stage switch. The bar wears the card's own colour: invisible at rest, and a soft fade over the text while it floats. */
   .learning-card .lesson-navigation {
     position: sticky; z-index: 5; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 68px); margin: 8px -6px -6px; padding: 26px 6px 6px; border: 0;

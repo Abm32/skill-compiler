@@ -140,8 +140,9 @@ export function createHostedOperator(options: {
     if (request.method === "GET" && (operation === "status" || operation === "lab-status")) {
       // remaining counts the cheaper requests that still fit every cap (spoken steps, or cue-card
       // scans for the labs) and compiles counts compilations.
-      // A voice check-in has no known price, so it is listed as refused here.
-      const off = { available: true, configured: false, hosted: true, remaining: 0, compiles: 0, voiceCheckin: "refused" };
+      // Neither the voice check-in nor the draft review has a known price, so both are listed as refused here.
+      const listed = { voiceCheckin: "refused", ...(operation === "lab-status" ? { teacherQa: "refused" } : {}) };
+      const off = { available: true, configured: false, hosted: true, remaining: 0, compiles: 0, ...listed };
       const unit = operation === "status" ? reservation.speak : reservation.document;
       if (!store || !(operation === "status" ? provider : labs)) return reply(200, off);
       try {
@@ -180,6 +181,9 @@ export function createHostedOperator(options: {
       if (consent !== true) return reply(400, { error: "Explicit lab consent is required." });
       if (kind === "dubbing-start" || kind === "dubbing-output") {
         return reply(422, { error: "Dubbing costs too much for the shared demo budget. It runs only in the private local studio." });
+      }
+      if (kind === "teacher-qa") {
+        return reply(422, { error: "Review draft has no known price, so it cannot run on the shared demo budget. It runs only on the private local operator." });
       }
       if (kind !== "rehearse" && kind !== "triage" && kind !== "dictate" && kind !== "document") {
         return reply(400, { error: "Choose one of the available labs." });

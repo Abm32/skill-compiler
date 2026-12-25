@@ -271,7 +271,7 @@ test("a lab request is charged what its provider calls cost, and only the four c
   let calls = 0;
   const s = studio({ labs: spend => async () => { calls++; spend(40); return { questions: [] }; } });
   const lab = (body: object) => s.post(body, "lab");
-  assert.deepEqual(await s.status("203.0.113.7", "lab-status"), { available: true, configured: true, hosted: true, remaining: 25, compiles: 2, voiceCheckin: "refused" });
+  assert.deepEqual(await s.status("203.0.113.7", "lab-status"), { available: true, configured: true, hosted: true, remaining: 25, compiles: 2, voiceCheckin: "refused", teacherQa: "refused" });
   const response = await lab({ kind: "rehearse", consent: true, graph: {}, nodeId: "tuck" });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { questions: [] });
@@ -295,7 +295,7 @@ test("a lab request is charged what its provider calls cost, and only the four c
 
   const withoutLabs = studio();
   assert.equal((await withoutLabs.post({ kind: "triage", consent: true }, "lab")).status, 503);
-  assert.deepEqual(await withoutLabs.status("203.0.113.7", "lab-status"), off);
+  assert.deepEqual(await withoutLabs.status("203.0.113.7", "lab-status"), { ...off, teacherQa: "refused" });
 });
 
 test("each real lab adapter is priced before sending, inside its hold, and an unpriced request is never sent", async () => {

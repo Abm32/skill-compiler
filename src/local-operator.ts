@@ -46,8 +46,11 @@ async function readJson(req:IncomingMessage):Promise<unknown> {
   try{return JSON.parse(Buffer.concat(chunks,total).toString("utf8")) as unknown;}
   catch{fail(400,"Invalid JSON.");}
 }
-/** voice: issues signed voice check-in addresses (the five SARVAM_VOICE_* variables). */
-export function createLocalOperator(options:{origin:string;staticDir:string;provider?:LocalProvider;labs?:LabsOperator;voice?:VoiceCheckin;maxCalls?:number;cooldownMs?:number;now?:()=>number}) {
+/**
+ * teacherQa: whether the labs operator was given a Teacher QA agent (SARVAM_TEACHER_QA_AGENT_ID).
+ * voice: issues signed voice check-in addresses (the five SARVAM_VOICE_* variables).
+ */
+export function createLocalOperator(options:{origin:string;staticDir:string;provider?:LocalProvider;labs?:LabsOperator;teacherQa?:boolean;voice?:VoiceCheckin;maxCalls?:number;cooldownMs?:number;now?:()=>number}) {
   const expected=new URL(options.origin);
   if(expected.protocol!=="http:"||expected.hostname!=="127.0.0.1"||!expected.port||expected.pathname!=="/"||expected.username||expected.password||expected.search||expected.hash)throw new Error("Local operator origin must be explicit loopback HTTP.");
   const token=randomBytes(32).toString("base64url");
@@ -71,7 +74,7 @@ export function createLocalOperator(options:{origin:string;staticDir:string;prov
       }
       if(req.method==="GET"&&url.pathname==="/api/operator/lab-status") {
         if(!sessionMatches(req.headers.cookie,token))fail(403,"Open the local studio first.");
-        sendJson(res,200,{available:true,configured:!!options.labs,remaining:Math.max(0,maxCalls-calls),voiceCheckin});return;
+        sendJson(res,200,{available:true,configured:!!options.labs,remaining:Math.max(0,maxCalls-calls),teacherQa:options.labs&&options.teacherQa?"available":"not_configured",voiceCheckin});return;
       }
       if(req.method==="GET"&&voiceRoute.test(url.pathname)) {
         // A same-origin GET carries no Origin header, so the gate is the session cookie, a same-origin
@@ -93,7 +96,11 @@ export function createLocalOperator(options:{origin:string;staticDir:string;prov
         const compile=url.pathname.endsWith("/compile");
         if(lab) {
           if(!body||typeof body!=="object"||(body as {consent?:unknown}).consent!==true)fail(400,"Explicit lab consent is required.");
-          operation=()=>options.labs!(body);
+          if((body as {kind?:unknown}).kind==="teacher-qa"&&!options.teacherQa)fail(503,"Configure SARVAM_TEACHER_QA_AGENT_ID on the local operator and restart it.");
+          // Tell the lab when the browser gives up, so a running agent turn can be stopped.
+          const gone=new AbortController();
+          res.once("close",()=>{if(!res.writableEnded)gone.abort();});
+          operation=()=>options.labs!(body,gone.signal);
         } else if(compile) {
           const parsed=compileBody.safeParse(body);if(!parsed.success)fail(400,"Consent and a bounded source are required.");
           const data=parsed.data;

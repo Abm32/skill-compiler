@@ -9,7 +9,7 @@ import type {RehearsalResult} from "../../src/labs/rehearse";
 import type {TriageResult} from "../../src/labs/triage";
 import type {CueCardResult, CueCardCandidate} from "../../src/labs/document";
 import type {DictateResult} from "../../src/labs/dictate";
-import {reachable,toPcmWavBase64} from "../components/local-client";
+import {labStatus,toPcmWavBase64,type LabStatus} from "../components/local-client";
 import {Agent, type OrbState} from "../components/Agent";
 import {Header} from "../components/Shell";
 import {Arrow, Icon} from "../components/common";
@@ -24,7 +24,7 @@ const labs=[
   {id:"cowork", product:"Cowork", title:"Teacher QA assistant", desc:"A workspace agent checks a synthetic draft for omissions and prepares a review list.", evidence:"Private workspace agent · Playground tested with source-segment quotes. Human review required; not connected to app."},
 ] as const;
 type Lab=typeof labs[number]["id"];
-type Status={configured:boolean;remaining:number;hosted?:boolean};
+type Status=LabStatus;
 const offline={configured:false,remaining:0};
 const agentPrompts={
   voice:"You are Skill Compiler's practice check-in agent. Use only a synthetic, non-sensitive paper-folding lesson. Ask which step (start, fold, tuck, check, retuck, finish) the learner is stuck on and ask one neutral clarification question. Repeat the learner’s concern for confirmation. Do not infer the correct flap, give new physical instructions, claim completion, publish or approve a lesson. If they ask what to do, refer them to a teacher and the reviewed guide. No calls, outbound contact, personal information, tools, external links or data collection beyond this test.",
@@ -159,9 +159,7 @@ export default function LabsPage(){
   const [kind,setKind]=useState<Lab>("rehearse");
   const [status,setStatus]=useState<Status>(offline);
   async function refresh(){
-    if(!reachable())return;
-    try{const response=await fetch("/api/operator/lab-status",{credentials:"same-origin",cache:"no-store"});const data=await response.json() as Status;setStatus(response.ok&&typeof data.configured==="boolean"&&Number.isInteger(data.remaining)?data:offline);}
-    catch{setStatus(offline);}
+    setStatus(await labStatus()??offline);
   }
   useEffect(()=>{void refresh();},[]);
   // Picking a lab from further down the page brings its runner, and the agent's sentence, back under the header.
