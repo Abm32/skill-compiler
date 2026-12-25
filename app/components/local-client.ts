@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { TeacherQaAvailability } from "../../src/labs/teacher-qa";
-export type LocalStatus={available:boolean;configured:boolean;remaining:number;hosted?:boolean;compiles?:number};
+import type { VoiceCheckinAvailability } from "../../src/labs/voice-checkin";
+export type LocalStatus={available:boolean;configured:boolean;remaining:number;hosted?:boolean;compiles?:number;voiceCheckin?:VoiceCheckinAvailability};
 // The static export only ever calls the loopback operator. A live server build may call its own origin.
 export const reachable=()=>process.env.SKILL_COMPILER_LIVE==="1"||(location.hostname==="127.0.0.1"&&location.protocol==="http:");
 const offline={available:false,configured:false,remaining:0};

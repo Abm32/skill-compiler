@@ -559,6 +559,32 @@ audio { width: 100%; max-width: 100%; height: 44px; margin-top: 12px; }
 .stuck-panel h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .stuck-panel h2 .icon { width: 22px; height: 22px; color: var(--marigold); }
 .stuck-panel form .btn { width: 100%; }
+/* Talk it through: a short voice check-in that only ever fills the typed question above it. */
+.talk { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); scroll-margin: calc(var(--top) + 16px) 0 96px; }
+.talk > .btn, .talk-consent .btn { width: 100%; }
+.talk > .field-note { margin: 10px 0 0; font-size: .8rem; line-height: 1.45; }
+.talk-consent { animation: rise .4s var(--spring) both; }
+.talk-consent .consent { margin: 12px 0; }
+.talk-off { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.talk-note { margin: 0; font-size: .86rem; line-height: 1.5; }
+.talk-note:not(:empty) { margin-top: 12px; }
+.talk-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.talk-state { display: inline-flex; align-items: center; gap: 9px; font: 500 .6875rem var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+.talk-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--marigold); box-shadow: 0 0 10px var(--marigold); }
+.talk-state[data-agent="listening"]::before { background: var(--ember); box-shadow: 0 0 10px var(--ember); }
+.talk-state[data-agent="speaking"]::before { background: var(--peacock); box-shadow: 0 0 10px var(--peacock); }
+.talk-clock { font: 500 1.05rem var(--mono); font-variant-numeric: tabular-nums; }
+.talk-transcript { list-style: none; display: grid; gap: 8px; max-height: 220px; margin: 12px 0 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.talk-transcript li { padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025); overflow-wrap: anywhere; }
+.talk-transcript li.from-learner { border-color: rgba(255, 178, 36, .3); background: rgba(255, 178, 36, .05); }
+.talk-transcript .meta { display: block; margin-bottom: 3px; }
+.talk-transcript .from-learner .meta { color: var(--marigold); }
+.talk-transcript p { margin: 0; font-size: .94rem; line-height: 1.45; }
+.talk[data-phase="live"] > .field-note { margin: 12px 0 0; }
+.talk-review .talk-transcript { margin-bottom: 12px; }
+.talk-review .field-note { margin: 8px 0 12px; font-size: .8rem; line-height: 1.45; }
+.stuck-panel .talk-review .button-row { align-items: center; gap: 6px 16px; }
+.stuck-panel .talk-review .btn { flex: 1 1 auto; width: auto; }
 .path-fold { padding: 10px 20px; }
 .path-list { margin: 4px 0 10px; padding-left: 22px; font-size: .94rem; line-height: 1.5; color: var(--sub); }
 .path-list li { padding: 3px 0; }
