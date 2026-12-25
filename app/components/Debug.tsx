@@ -106,16 +106,21 @@ function EvidenceComparison({ graph }: { graph: Graph }) {
 function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "project" | "onReview" | "onPublish" | "onLearn">) {
   const issues = releaseIssues(project);
   const structuralBlockers = issues.some(issue => !["SOURCE_REVIEW_REQUIRED", "TRANSLATION_REVIEW_REQUIRED", "ALREADY_RELEASED"].includes(issue.code));
-  // When the last structural problem is fixed, review is the next thing to do: bring it into view.
-  const panel = useRef<HTMLElement>(null);
-  const wasBlocked = useRef(structuralBlockers);
-  useEffect(() => {
-    if (wasBlocked.current && !structuralBlockers) panel.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    wasBlocked.current = structuralBlockers;
-  }, [structuralBlockers]);
   const latest = project.releases[project.releases.length - 1];
   const version = (latest?.version ?? 0) + 1;
   const released = issues.some(issue => issue.code === "ALREADY_RELEASED");
+  // Whenever a saved change makes source review the next thing to do, bring it into view (a frame later, once the agent's new sentence has settled the layout).
+  const panel = useRef<HTMLElement>(null);
+  const awaiting = !structuralBlockers && !released && !project.review.source;
+  const wasAwaiting = useRef(awaiting);
+  useEffect(() => {
+    if (awaiting && !wasAwaiting.current) requestAnimationFrame(() => {
+      // Only when the top of the panel, where the review buttons are, is not already on screen.
+      const top = panel.current?.getBoundingClientRect().top ?? 0;
+      if (top < 0 || top > innerHeight * .4) panel.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+    wasAwaiting.current = awaiting;
+  }, [awaiting]);
   // Only the next thing to do is dressed as the primary action.
   const next = (kind: "source" | "translation") => !structuralBlockers && !project.review[kind] && (kind === "source" || !!project.review.source);
   return (
@@ -155,16 +160,18 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
   const latest = project.releases.at(-1);
   const first = issues[0];
   const report = latest && project.reports.findLast(item => item.version === latest.version);
+  const stuck = !first && blocked("ALREADY_RELEASED") ? report : undefined;
   // One problem at a time, in the order the release gate will ask for them.
   let state: OrbState = "idle";
   let line: string;
   if (first) line = first.code === "missing_cue" && first.nodeId
     ? `The ${stepName(first.nodeId).toLowerCase()} step has no visible cue. What should the learner see?`
     : `${first.message} Fix this before release.`;
+  // A stuck learner is work to do, not a finished state: no tick, and the question comes first.
+  else if (stuck) line = `A learner got stuck on ${stepName(stuck.nodeId).toLowerCase()} in v${stuck.version}. Read the question, then sharpen the cue.`;
   else if (blocked("ALREADY_RELEASED")) {
     state = "done";
-    line = report ? `A learner got stuck on ${stepName(report.nodeId).toLowerCase()} in v${report.version}. Read the question, then sharpen the cue.`
-      : `v${latest!.version} is released. Open it in Learn, or edit a step to start the next one.`;
+    line = `v${latest!.version} is released. Open it in Learn, or edit a step to start the next one.`;
   }
   else if (blocked("SOURCE_REVIEW_REQUIRED")) line = "Every step has something to look for. Read the teacher’s words, then verify the source.";
   else if (blocked("TRANSLATION_REVIEW_REQUIRED")) line = "Source verified. Now read the learner wording, then verify the translation.";
@@ -187,7 +194,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
       </ol>
       {first?.nodeId && first.nodeId !== selected?.id && <button type="button" className="btn secondary" onClick={() => onSelect(first.nodeId!)}>Show the {stepName(first.nodeId).toLowerCase()} step <Arrow /></button>}
     </Rail>
-    <div className={issues.length ? "surface debug-surface" : "surface debug-surface review-first"}>
+    <div className={issues.length || stuck ? "surface debug-surface" : "surface debug-surface review-first"}>
       <div className="panel-stack">
         <section className="panel editor-panel" aria-labelledby="editor-heading">
           <header className="panel-head"><div><p className="eyebrow">Draft editor</p><h2 id="editor-heading">Inspect a step</h2></div>
@@ -210,7 +217,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
             <TranslationEditor key={JSON.stringify([selected.id, selected.translation])} node={selected} language={graph.targetLanguage} onSave={onSaveTranslation} />
           </>}
         </section>
-        {project.reports.length > 0 && <section className="panel quiet" aria-labelledby="reports-heading">
+        {project.reports.length > 0 && <section className={stuck ? "panel quiet report-first" : "panel quiet"} aria-labelledby="reports-heading">
           <header className="panel-head"><div><p className="eyebrow">Learner feedback</p><h2 id="reports-heading">Stuck reports</h2></div></header>
           <ul className="reports">{project.reports.map((report, index) => {
             const exists = graph.nodes.some((node) => node.id === report.nodeId);

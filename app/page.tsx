@@ -37,12 +37,13 @@ export default function Home() {
   const stage=useMemo(()=>({say,slot,orb}),[say,slot]);
   // Counts real completed changes, so the orb can acknowledge each one.
   const [ack,setAck]=useState(0);
-  // Once the agent scrolls out of view, a small copy of it docks under the header.
+  // Once the agent's sentence has fully gone behind the header, a small copy of the agent docks under it.
   const [docked,setDocked]=useState(false);
   useEffect(()=>{
-    if(!orb.current)return;
-    const watch=new IntersectionObserver(([entry])=>setDocked(entry!.intersectionRatio<.4),{rootMargin:"-72px 0px 0px 0px",threshold:[0,.4]});
-    watch.observe(orb.current);
+    const voice=orb.current?.closest(".agent")?.querySelector(".agent-voice");
+    if(!voice)return;
+    const watch=new IntersectionObserver(([entry])=>setDocked(!entry!.isIntersecting),{rootMargin:"-72px 0px 0px 0px"});
+    watch.observe(voice);
     return ()=>watch.disconnect();
   },[]);
   const [confirmReset,setConfirmReset]=useState(false);
@@ -83,7 +84,8 @@ export default function Home() {
     if(stage===mode)return;
     // The epoch moves at once, so a response still in flight is refused; the stage being left is only torn down inside the transition, not redrawn first.
     const next=++epoch.current;
-    morph(()=>{setStudioEpoch(next);setMode(stage);setNotice("");},()=>settle(stage));
+    // An acknowledgement belongs to the stage where the change was made; it does not follow the agent into the next one.
+    morph(()=>{setStudioEpoch(next);setMode(stage);setNotice("");},()=>{document.querySelectorAll("[data-ack]").forEach(el=>el.removeAttribute("data-ack"));settle(stage);});
   }
   // A new stage starts at its top. On a phone, Learn opens on the lesson card itself.
   function settle(stage:Mode){
@@ -92,6 +94,7 @@ export default function Home() {
   }
   function replaceStudio(p:Project,selectedId:string,message:string){
     invalidateStudio();setProject(p);setVersion(0);setSelected(selectedId);setMode("Teach");note(message);setConfirmReset(false);setConfirmPractice(false);
+    window.scrollTo(0,0);
   }
   function openDebug(id?:string){if(id)setSelected(id);navigate("Debug");}
   function openLearn(v:number){setVersion(v);navigate("Learn");}
