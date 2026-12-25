@@ -1,5 +1,6 @@
 import type { Graph, validateGraph } from "../../src/graph";
-import { Arrow, KindMark, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
+import { Arrow, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
+import ProcedureMap from "./ProcedureMap";
 import type { Step } from "./common";
 import LiveCompiler from "./LiveCompiler";
 
@@ -16,8 +17,19 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug, onDr
   const source = languageName(graph.sourceLanguage);
   const target = languageName(graph.targetLanguage);
   return (
-    <div className="workspace-grid">
+    <div className="workspace-grid teach-grid">
+      <aside className="panel-stack map-column" aria-label="Procedure map">
+        <ProcedureMap graph={graph} selected={selected} issues={issues} onSelect={onSelect} />
+
+      </aside>
       <div className="panel-stack">
+        {selected && <section className="panel selected-panel" aria-labelledby="selected-heading">
+          <p className="eyebrow">Step preview · {target}</p>
+          <h2 id="selected-heading">{stepName(selected.id)}</h2>
+          <p className="instruction-preview" lang={graph.targetLanguage}>{selected.translation || "Translation needed"}</p>
+          {selected.cue ? <p className="cue-line" lang={graph.targetLanguage}>{selected.cue}</p> : issues.some(issue => issue.nodeId === selected.id && issue.code === "missing_cue") ? <p className="missing-cue">An observable cue is missing. Ask the teacher what the learner should look for.</p> : null}
+          <button type="button" className="btn secondary" onClick={() => onDebug(selected.id)}>Inspect this step <Arrow /></button>
+        </section>}
         <section className="panel transcript" aria-labelledby="transcript-heading">
           <header className="panel-head">
             <div><p className="eyebrow">Teacher evidence</p><h2 id="transcript-heading">Source transcript</h2></div>
@@ -42,46 +54,7 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug, onDr
         </section>
         <LiveCompiler onDraft={onDraft} />
       </div>
-      <aside className="panel-stack" aria-label="Procedure map and selected step">
-        <section className="panel map-panel" aria-labelledby="map-heading">
-          <header className="panel-head">
-            <div><p className="eyebrow">Compiled draft</p><h2 id="map-heading">Procedure map</h2></div>
-            <span className="meta">{graph.nodes.length} steps</span>
-          </header>
-          <ol className="map-list">
-            {graph.nodes.map((node, index) => {
-              const outgoing = graph.edges.filter((edge) => edge.from === node.id);
-              const hasIssue = issues.some((issue) => issue.nodeId === node.id);
-              return (
-                <li key={`${node.id}-${index}`}>
-                  <button type="button" className="map-step" aria-pressed={node.id === selected?.id}
-                    data-testid={`node-${node.id}`} onClick={() => onSelect(node.id)}>
-                    <KindMark kind={node.kind} />
-                    <span className="map-step-body">
-                      <span className="step-title">{stepName(node.id)}<span className="step-kind">{node.kind}</span></span>
-                      {outgoing.length > 0 && <span className="edge-list">
-                        {outgoing.map((edge, edgeIndex) => <span key={edgeIndex}>
-                          {outgoing.length > 1 && edge.label && <span>{edge.label} </span>}
-                          <Arrow /> {stepName(edge.to)}
-                        </span>)}
-                      </span>}
-                    </span>
-                    {hasIssue && <span className="issue-dot" aria-label="Has a diagnostic">!</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-          {!graph.nodes.length && <p className="muted">This draft has no steps.</p>}
-        </section>
-        {selected && <section className="panel selected-panel" aria-labelledby="selected-heading">
-          <p className="eyebrow">Selected step · {target}</p>
-          <h2 id="selected-heading">{stepName(selected.id)}</h2>
-          <p className="instruction-preview" lang={graph.targetLanguage}>{selected.translation || "Translation needed"}</p>
-          {selected.cue && <p className="cue-line" lang={graph.targetLanguage}>{selected.cue}</p>}
-          <button type="button" className="btn secondary" onClick={() => onDebug(selected.id)}>Inspect this step <Arrow /></button>
-        </section>}
-      </aside>
+
     </div>
   );
 }
