@@ -58,7 +58,9 @@ Every live request first reserves its largest possible cost against three caps, 
 | `LIVE_DAILY_CREDIT_CAP` | Credits per UTC day | 100 |
 | `LIVE_VISITOR_CREDIT_CAP` | Credits per visitor address per UTC day | 25 |
 
-At those rates, compiling a 30-second recording with 600 characters of quoted steps comes to about 1.6 credits, and one spoken step to at most 1.2. These are estimates from the price list, not a measured bill. The cost of a graph proposal is a flat estimate, and the per-visitor cap relies on the address reported by the hosting proxy. `vercel.json` selects the live build on Vercel. Elsewhere, run `npm run build:live` and `npm run start:live` behind HTTPS. The lifetime counter is the `sc:total` key in the store, in thousandths of a credit.
+At those rates, compiling a 30-second recording with 600 characters of quoted steps comes to about 1.5 credits, and one spoken step to at most 1.2. These are estimates from the price list, not a measured bill. A graph proposal is charged at an upper bound (every request byte as one input token), and `sarvam-105b` is on introductory pricing listed as ending with 2026, so check the rates in `src/hosted-operator.ts` again in January. A request cut off mid-way keeps its whole reservation, which makes the caps stricter, never looser.
+
+`vercel.json` selects the live build on Vercel. The per-visitor cap and the same-site check rely on the visitor address and hostname that the hosting proxy reports, which Vercel sets itself. Elsewhere, run `npm run build:live` and `npm run start:live` behind an HTTPS proxy that replaces `X-Forwarded-For` and forwards only your own hostname. Status checks and refused requests still use budget-store commands, so add a platform rate limit on `/api/operator/*`; if the store's quota runs out, live requests are refused. The lifetime counter is the `sc:total` key in the store, in thousandths of a credit.
 
 No live Sarvam call has been made through this path yet. Its tests use synthetic fixtures and a stand-in store.
 
