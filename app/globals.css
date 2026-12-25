@@ -311,6 +311,7 @@ footer { margin-top:20px; }
 .lab-option:hover { border-color:var(--line); }
 .lab-option .eyebrow { margin:0; color:var(--accent); }
 .lab-option small { color:var(--sub); line-height:1.4; }
+.lab-option .lab-evidence { font-size:11px; opacity:.85; border-top:1px dashed var(--line); padding-top:4px; }
 .lab-panel { min-width:0; padding:24px; }
 .lab-summary,.lab-output { border:1px solid var(--line); background:#f8faf9; border-radius:9px; padding:14px; margin:14px 0; }
 .lab-output .comparison-columns { margin:12px 0; }
