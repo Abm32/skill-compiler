@@ -1,0 +1,153 @@
+import {test,expect,type Page} from "@playwright/test";
+import {paperParcelDraft} from "../src/fixture.ts";
+
+// Review by hand, on the static site: copy a request out, paste a reply back. No operator, no provider, no network.
+test.use({permissions:["clipboard-read","clipboard-write"]});
+
+const draft=paperParcelDraft();
+const tuck=draft.segments.find(segment=>segment.id==="source-tuck")!;
+const valid={segmentId:tuck.id,quote:"അതിനടിയിൽ തിരുകുക",concern:"Under which flap? The step has no observable cue."};
+/** What a reviewer might send back: prose around a list with one usable item and three that must not survive. */
+const reply="Here is what I would check:\n"+JSON.stringify([
+  valid,
+  {...valid,quote:draft.nodes.find(node=>node.id==="tuck")!.translation,concern:"The translation adds a direction."},
+  {segmentId:"source-missing",quote:valid.quote,concern:"This segment is not in the draft."},
+  valid,
+],null,2)+"\nThe teacher decides.";
+
+/** Every request and socket the page opens from now on. */
+function watchNetwork(page:Page){
+  const seen:string[]=[];
+  page.on("request",request=>seen.push(request.method()+" "+request.url()));
+  page.on("websocket",socket=>seen.push("WS "+socket.url()));
+  return seen;
+}
+const status=(page:Page)=>page.getByTestId("review-status");
+const panel=(page:Page)=>page.getByRole("region",{name:"Outside reviewer suggestions"});
+async function gate(page:Page){
+  return {
+    issues:await page.getByTestId("issue-count").textContent(),
+    done:await page.locator(".gate li.done").count(),
+    ticks:await page.locator(".review-marker.review-done").count(),
+    source:await page.getByTestId("review-source").isDisabled(),
+    translation:await page.getByTestId("review-translation").isDisabled(),
+    publish:await page.getByTestId("publish").isDisabled(),
+  };
+}
+
+test("a pasted outside review is checked against the draft's own words, and only for the draft it was asked about",async({page})=>{
+  await page.goto("/");
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  await expect(page.getByTestId("issue-count")).toHaveText("1");
+  // Release checks stay folded while a finding blocks review; open them so the gate can be read throughout.
+  await page.getByRole("heading",{name:"Release checks"}).click();
+  const network=watchNetwork(page);
+  const before=await gate(page);
+  expect(before).toEqual({issues:"1",done:0,ticks:0,source:true,translation:true,publish:true});
+
+  // Copy the request: it is on the clipboard and in a box, and it holds the draft's original segments.
+  await expect(page.getByTestId("review-reply")).toHaveCount(0);
+  await page.getByRole("button",{name:"Copy review request"}).click();
+  await expect(status(page)).toHaveText("Request copied. Paste it into your reviewer, then paste its reply below.");
+  await expect(page.getByText("Doing that sends the lesson text to Sarvam; this app sends nothing.")).toBeVisible();
+  const request=await page.getByTestId("review-request").inputValue();
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(request);
+  await expect(page.getByTestId("review-request")).not.toBeEditable();
+  const [instructions,json]=request.split("\nDRAFT\n");
+  expect(instructions).toContain("never quote a translation");
+  expect((JSON.parse(json!) as {segments:unknown}).segments).toEqual(draft.segments);
+  await expect(page.getByRole("button",{name:"Check reply"})).toBeDisabled();
+
+  // Paste the reply: one item quotes the teacher's Malayalam, three do not qualify.
+  await page.getByTestId("review-reply").fill(reply);
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(status(page)).toHaveText("Reply checked. See Outside reviewer suggestions.");
+  const items=panel(page).getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText(valid.concern);
+  await expect(items.locator("code")).toHaveText("source-tuck");
+  const source=items.locator(".suggestion-source");
+  await expect(source).toHaveText(tuck.text);
+  await expect(source).toHaveAttribute("lang","ml-IN");
+  await expect(source.locator("mark")).toHaveText(valid.quote);
+  await expect(panel(page)).not.toContainText("The translation adds a direction.");
+  await expect(panel(page)).not.toContainText("source-missing");
+  await expect(page.getByTestId("review-dropped")).toHaveText("3 returned items were dropped: 1 quote not in the original words, 1 unknown segment, 1 duplicate.");
+  await expect(panel(page)).toContainText("Suggestions from an outside reviewer, for you to decide on. Nothing in the lesson has changed");
+  // Nothing was edited, ticked or unlocked.
+  expect(await gate(page)).toEqual(before);
+
+  // The suggestion opens the step anchored to its segment.
+  await page.getByTestId("edit-node").selectOption("fold");
+  await page.getByTestId("open-suggestion-0-tuck").click();
+  await expect(page.getByTestId("edit-node")).toHaveValue("tuck");
+  await expect(items).toHaveCount(1);
+
+  // Editing the draft discards what is shown.
+  await page.getByTestId("use-example").click();
+  await page.getByTestId("save-cue").click();
+  await expect(page.getByTestId("issue-count")).toHaveText("0");
+  await expect(status(page)).toHaveText("The draft changed, so the earlier suggestions were discarded. Copy the request again for a fresh review.");
+  await expect(panel(page)).toHaveCount(0);
+
+  // A reply pasted for the old request is refused, however valid its quotes still are.
+  await page.getByTestId("review-reply").fill(reply);
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(status(page)).toHaveText("Reply not checked: the draft changed after the request was copied. Copy the request again and ask the reviewer afresh.");
+  await expect(panel(page)).toHaveCount(0);
+
+  // A fresh request clears the old reply and carries the repaired cue; its reply is checked again.
+  await page.getByRole("button",{name:"Copy review request"}).click();
+  await expect(status(page)).toHaveText("Request copied. Paste it into your reviewer, then paste its reply below.");
+  await expect(page.getByTestId("review-reply")).toHaveValue("");
+  const second=await page.getByTestId("review-request").inputValue();
+  expect(second).not.toBe(request);
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(second);
+  const repaired=await gate(page);
+  expect(repaired).toEqual({issues:"0",done:1,ticks:0,source:false,translation:false,publish:true});
+  await page.getByTestId("review-reply").fill(JSON.stringify([valid]));
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(items).toHaveCount(1);
+  await expect(page.getByTestId("review-dropped")).toHaveCount(0);
+  expect(await gate(page)).toEqual(repaired);
+
+  // The release gate works exactly as before, with the suggestions still on screen.
+  await page.getByTestId("review-source").click();
+  await expect(page.getByTestId("publish")).toBeDisabled();
+  await page.getByTestId("review-translation").click();
+  await expect(page.getByTestId("publish")).toBeEnabled();
+  await expect(items).toHaveCount(1);
+
+  // The whole flow fetched nothing: no operator, no provider, not even another static file.
+  expect(network).toEqual([]);
+});
+
+test("without a clipboard the request can be copied by hand, and an unusable reply is named plainly",async({page})=>{
+  await page.addInitScript(()=>{navigator.clipboard.writeText=()=>Promise.reject(new DOMException("denied","NotAllowedError"));});
+  await page.goto("/");
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  const network=watchNetwork(page);
+  await page.getByRole("button",{name:"Copy review request"}).click();
+  await expect(status(page)).toHaveText("The clipboard was not available. Select the request below and copy it by hand.");
+  await expect(page.getByTestId("review-request")).toHaveValue(/\nDRAFT\n\{"title"/);
+  const check=async(text:string)=>{
+    await page.getByTestId("review-reply").fill(text);
+    await page.getByRole("button",{name:"Check reply"}).click();
+  };
+  await check("I found nothing to flag.");
+  await expect(panel(page)).toContainText("The reply held no list of suggestions. Ask the reviewer to answer with the list only.");
+  await expect(panel(page).getByRole("listitem")).toHaveCount(0);
+  await check("[]");
+  await expect(panel(page)).toContainText("The reviewer listed nothing to check.");
+  // Characters that show nothing are an empty reply.
+  await check("\u200b");
+  await expect(panel(page)).toContainText("The reply was empty.");
+  // More than three, a malformed item and an unusable concern are each counted.
+  await check(JSON.stringify([1,2,3,4].map(n=>({...valid,concern:"Concern "+n})).concat([{...valid,concern:" "}]).concat([{segmentId:tuck.id} as typeof valid])));
+  await expect(panel(page).getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByTestId("review-dropped")).toHaveText("3 returned items were dropped: 1 over the limit of three, 1 malformed, 1 unusable concern.");
+  await check(JSON.stringify([{...valid,segmentId:"source-fold"}]));
+  await expect(panel(page)).toContainText("No returned item passed the checks.");
+  await expect(page.getByTestId("review-dropped")).toHaveText("1 returned item was dropped: 1 quote not in the original words.");
+  expect(network).toEqual([]);
+});
