@@ -31,6 +31,11 @@ for (const {code, name} of studioLanguages.filter(l=>l.code!=="en-IN")) test(`of
   await expect(page.locator(".learning-card .instruction-preview")).toHaveText(graph.nodes[0]!.translation);
   for(let i=0;i<3;i++) await page.getByRole("button",{name:"Next step"}).click();
   const hidden=graph.edges.find(e=>e.from==="check"&&e.to==="finish")!;
+  const routes=page.locator(".choice-navigation .btn.primary");
+  await expect(routes).toHaveCount(2);
+  const routeBoxes=await routes.evaluateAll(elements=>elements.map(e=>({width:e.getBoundingClientRect().width,top:e.getBoundingClientRect().top})));
+  expect(routeBoxes[0]!.width).toBeGreaterThan(250);
+  expect(routeBoxes[1]!.top).toBeGreaterThan(routeBoxes[0]!.top);
   await page.screenshot({path:testInfo.outputPath(`language-${code}.png`),fullPage:true});
   await page.getByRole("button",{name:hidden.label,exact:true}).click();
   await expect(page.locator(".learning-card .instruction-preview")).toHaveText(graph.nodes[5]!.translation);

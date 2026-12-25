@@ -21,7 +21,7 @@ function Session({release,releasePayload,onReport,onDebug}: {release:Project["re
       <p className="instruction-preview" lang={htmlLanguageTag(graph.targetLanguage)}>{step.translation}</p>
       {step.cue&&<div className="cue-box"><p className="eyebrow">Observable cue</p><p lang={htmlLanguageTag(graph.targetLanguage)}>{step.cue}</p></div>}
       <SpokenGuidance key={step.id} release={releasePayload} nodeId={step.id}/>
-      <div className="button-row lesson-navigation">
+      <div className={"button-row lesson-navigation"+(step.kind==="choice"?" choice-navigation":"")}>
         {path.length>1&&<button type="button" className="btn secondary" onClick={()=>{setPath(path.slice(0,-1));setNote("");}}><Arrow back/> Back</button>}
         {edges.map(e=><button type="button" className="btn primary" key={e.to} lang={e.label ? htmlLanguageTag(graph.targetLanguage) : undefined} onClick={()=>{setPath([...path,e.to]);setNote("");}}>{e.label||"Next step"} <Arrow/></button>)}
         {step.kind==="finish"&&<button className="btn secondary" type="button" onClick={()=>{setPath([start]);setNote("");}}>Start again</button>}

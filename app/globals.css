@@ -296,3 +296,9 @@ footer { margin-top:20px; }
 @media (max-width: 900px) { .practice-switcher { justify-content:flex-start; } }
 
 :is(:lang(bn), :lang(gu), :lang(hi), :lang(kn), :lang(ml), :lang(mr), :lang(or), :lang(pa), :lang(ta), :lang(te)) { letter-spacing: normal; }
+
+@media (max-width:520px) {
+  .practice-switcher label { flex-basis:100%; }
+  .practice-switcher select { flex:1 1 0; min-width:0; }
+  .choice-navigation .btn.primary { flex:1 0 100%; justify-content:space-between; text-align:left; white-space:normal; overflow-wrap:normal; }
+}
