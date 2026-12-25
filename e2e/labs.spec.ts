@@ -1,8 +1,11 @@
 import {test,expect} from "@playwright/test";
 
 test("public Skill Labs is navigable and does not invoke any cloud API",async({page},testInfo)=>{
-  const requests:string[]=[];
-  page.on("request",request=>{if(request.url().includes("/api/")||request.url().includes("api.sarvam.ai"))requests.push(request.url());});
+  const requests:{url:string;method:string}[]=[];
+  page.on("request",request=>{
+    const url=new URL(request.url());
+    if(url.protocol==="http:"||url.protocol==="https:")requests.push({url:request.url(),method:request.method()});
+  });
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
   await page.getByRole("link",{name:"Skill Labs"}).click();
@@ -18,8 +21,14 @@ test("public Skill Labs is navigable and does not invoke any cloud API",async({p
     await expect(page.getByText("Workspace setup required",{exact:true})).toBeVisible();
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
-  // A static server on 127.0.0.1 attempts only local status discovery, never provider or lab POST.
-  expect(requests.every(url=>url.endsWith("/api/operator/lab-status"))).toBeTruthy();
+  // The landing studio and Labs both discover local status on loopback; no provider calls or writes.
+  const origin=new URL(page.url()).origin;
+  const unexpected=requests.filter(request=>{
+    const url=new URL(request.url);
+    return url.origin!==origin||request.method!=="GET"||
+      (url.pathname.startsWith("/api/")&&!["/api/operator/status","/api/operator/lab-status"].includes(url.pathname));
+  });
+  expect(unexpected).toEqual([]);
   await page.setViewportSize({width:1440,height:1000});
   await page.getByRole("button",{name:/Rehearse a step/}).click();
   await page.screenshot({path:testInfo.outputPath("skill-labs-preview.png"),fullPage:true});
