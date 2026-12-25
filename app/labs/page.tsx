@@ -9,7 +9,7 @@ import type {RehearsalResult} from "../../src/labs/rehearse";
 import type {TriageResult} from "../../src/labs/triage";
 import type {CueCardResult, CueCardCandidate} from "../../src/labs/document";
 import type {DictateResult} from "../../src/labs/dictate";
-import {toPcmWavBase64} from "../components/local-client";
+import {reachable,toPcmWavBase64} from "../components/local-client";
 
 const labs=[
   {id:"rehearse", product:"Token Factory", title:"Rehearse a step", desc:"An independent open-weight model suggests questions tied to the original words."},
@@ -21,7 +21,7 @@ const labs=[
   {id:"cowork", product:"Cowork", title:"Teacher QA assistant", desc:"A workspace agent checks a synthetic draft for omissions and prepares a review list."},
 ] as const;
 type Lab=typeof labs[number]["id"];
-type Status={configured:boolean;remaining:number};
+type Status={configured:boolean;remaining:number;hosted?:boolean};
 const offline={configured:false,remaining:0};
 const agentPrompts={
   voice:"You are Skill Compiler's practice check-in agent. Use only a synthetic, non-sensitive paper-folding lesson. Ask which step (start, fold, tuck, check, retuck, finish) the learner is stuck on and ask one neutral clarification question. Repeat the learner’s concern for confirmation. Do not infer the correct flap, give new physical instructions, claim completion, publish or approve a lesson. If they ask what to do, refer them to a teacher and the reviewed guide. No calls, outbound contact, personal information, tools, external links or data collection beyond this test.",
@@ -109,10 +109,11 @@ function LabRunner({kind,status,refresh}:{kind:Exclude<Lab,"voice"|"cowork">;sta
     } catch(e){if(!req.signal.aborted)setNotice(e instanceof Error?e.message:"Lab failed.");}
     finally{if(controller.current===req){controller.current=null;setBusy(false);refresh();}}
   }
-  const enabled=status.configured&&status.remaining>0&&consent&&!busy&&
+  const enabled=status.configured&&status.remaining>0&&consent&&!busy&&!(status.hosted&&kind==="dubbing")&&
     (textLab?!!node&&(kind!=="triage"||!!message.trim()):!!file&&((kind!=="document"&&kind!=="dubbing")||synthetic)&& (kind!=="dubbing"||language!==target));
   return <section className="panel lab-panel">
-    <header className="panel-head"><div><p className="eyebrow">{labs.find(l=>l.id===kind)?.product}</p><h2>{labs.find(l=>l.id===kind)?.title}</h2></div><span className="lang-chip">{status.configured?"Private operator ready":"Offline preview"}</span></header>
+    <header className="panel-head"><div><p className="eyebrow">{labs.find(l=>l.id===kind)?.product}</p><h2>{labs.find(l=>l.id===kind)?.title}</h2></div><span className="lang-chip">{status.configured?(status.hosted?"Live demo ready":"Private operator ready"):"Offline preview"}</span></header>
+    {status.hosted&&status.configured&&<p className="field-note">{kind==="dubbing"?"Dubbing costs too much for the shared demo budget, so it runs only in the private local studio.":"This shared demo has a small daily budget for each visitor and for everyone together. Use invented or non-sensitive practice material here."}</p>}
     {!status.configured&&<p className="field-note">No provider call in this public preview. For the real feature, run the private local operator with your own configured Sarvam key. <a href="https://github.com/Abm32/skill-compiler#private-live-studio-recommended-for-your-own-lesson">Setup instructions</a>.</p>}
     <form onSubmit={(e:FormEvent)=>{e.preventDefault();if(enabled)void run();}}>
       {textLab?<><div className="lab-summary"><strong>{graph.title}</strong><p>Unreviewed input, read-only analysis. The default graph is synthetic.</p></div>
@@ -130,7 +131,7 @@ function LabRunner({kind,status,refresh}:{kind:Exclude<Lab,"voice"|"cowork">;sta
         {(kind==="document"||kind==="dubbing")&&<label className="consent"><input type="checkbox" checked={synthetic} disabled={busy} onChange={e=>{setSynthetic(e.target.checked);invalidate();}}/>{kind==="document"?"I confirm this is a synthetic, non-sensitive cue card.":"I confirm this is original synthetic speech with one narrator and no music."}</label>}
       </>}
       <label className="consent"><input type="checkbox" checked={consent} disabled={busy||!status.configured} onChange={e=>setConsent(e.target.checked)}/>I have permission to send this selected input to Sarvam and understand it is cloud-processed. Results are suggestions for review.</label>
-      <div className="button-row"><button className="btn primary" disabled={!enabled}>{busy?"Working…":"Run selected lab"}</button>{kind==="dubbing"&&<button className="btn secondary" type="button" disabled={!status.configured||!consent||busy||status.remaining<1} onClick={()=>void run(true)}>Check existing dub</button>}</div>
+      <div className="button-row"><button className="btn primary" disabled={!enabled}>{busy?"Working…":"Run selected lab"}</button>{kind==="dubbing"&&<button className="btn secondary" type="button" disabled={!status.configured||!consent||busy||status.remaining<1||!!status.hosted} onClick={()=>void run(true)}>Check existing dub</button>}</div>
       <p role="status" className="field-note">{notice}</p>
     </form>
     {result!==null&&<div className="lab-output"><LabOutput kind={kind} result={result}/></div>}
@@ -140,17 +141,17 @@ export default function LabsPage(){
   const [kind,setKind]=useState<Lab>("rehearse");
   const [status,setStatus]=useState<Status>(offline);
   async function refresh(){
-    if(location.hostname!=="127.0.0.1"||location.protocol!=="http:")return;
+    if(!reachable())return;
     try{const response=await fetch("/api/operator/lab-status",{credentials:"same-origin",cache:"no-store"});const data=await response.json() as Status;setStatus(response.ok&&typeof data.configured==="boolean"&&Number.isInteger(data.remaining)?data:offline);}
     catch{setStatus(offline);}
   }
   useEffect(()=>{void refresh();},[]);
   return <main className="studio labs-studio">
     <header className="masthead"><div className="brand-lockup"><div><p className="wordmark">Skill Compiler<span>.</span></p><p className="brand-description">Skill Labs · optional extensions</p></div></div><a href="./" className="header-link">← Lesson studio</a></header>
-    <section className="lesson-header"><div className="lesson-identity"><p className="lesson-breadcrumb">Workspace / Skill Labs</p><h1>Better questions. Better lessons.</h1><p className="lesson-description">Small, independent tools for teachers and learners. None bypass the Teach → Debug → Learn review process.</p><span className="status-pill">{status.configured?`${status.remaining} local requests remaining`:"Offline · no cloud requests"}</span></div></section>
+    <section className="lesson-header"><div className="lesson-identity"><p className="lesson-breadcrumb">Workspace / Skill Labs</p><h1>Better questions. Better lessons.</h1><p className="lesson-description">Small, independent tools for teachers and learners. None bypass the Teach → Debug → Learn review process.</p><span className="status-pill">{status.configured?(status.hosted?"Live · shared demo budget":`${status.remaining} local requests remaining`):"Offline · no cloud requests"}</span></div></section>
     <div className="labs-grid"><aside className="panel lab-list" aria-label="Skill Labs">
       {labs.map(l=><button key={l.id} aria-pressed={kind===l.id} className={"lab-option"+(kind===l.id?" active":"")} onClick={()=>setKind(l.id)}><span className="eyebrow">{l.product}</span><strong>{l.title}</strong><small>{l.desc}</small></button>)}
     </aside>{kind==="voice"||kind==="cowork"?<AgentSetup key={kind} kind={kind}/>:<LabRunner key={kind} kind={kind} status={status} refresh={()=>void refresh()}/>}</div>
-    <footer><strong>Skill Compiler · Optional research prototypes</strong><p>Public preview does not invoke providers. The four core Sarvam integrations remain in the lesson studio; workspace agent setup and live lab calls are separately verified. No learner outcomes are implied.</p></footer>
+    <footer><strong>Skill Compiler · Optional research prototypes</strong><p>The static preview does not invoke providers; a hosted live demo runs four labs under a shared credit cap. The four core Sarvam integrations remain in the lesson studio; workspace agent setup and live lab calls are separately verified. No learner outcomes are implied.</p></footer>
   </main>;
 }
