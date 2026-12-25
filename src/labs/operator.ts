@@ -8,6 +8,8 @@ import { extractCueCard } from "./document.ts";
 import { createSignedMediaTransfer, readPracticeDubOutputs, startPracticeDub, type PracticeDub, type SignedMediaTransfer } from "./dubbing.ts";
 import type { LabJson } from "./contracts.ts";
 import { LabError } from "./transport.ts";
+import { buildTeacherQaMessage, teacherQaResult } from "./teacher-qa.ts";
+import type { TeacherQaAgent } from "./teacher-qa-agent.ts";
 
 const consent=z.literal(true);
 const lang=z.enum(["en-IN","bn-IN","gu-IN","hi-IN","kn-IN","ml-IN","mr-IN","od-IN","pa-IN","ta-IN","te-IN"]);
@@ -20,12 +22,14 @@ const payload=z.discriminatedUnion("kind",[
   z.strictObject({kind:z.literal("dictate"),consent,language:lang,wavBase64:base64}),
   z.strictObject({kind:z.literal("dubbing-start"),consent,syntheticSingleSpeaker:z.literal(true),sourceLanguage:lang,targetLanguage:lang,wavBase64:base64}),
   z.strictObject({kind:z.literal("dubbing-output"),consent}),
+  z.strictObject({kind:z.literal("teacher-qa"),consent,graph:z.unknown()}),
 ]);
-export type LabsOperator = (body:unknown)=>Promise<unknown>;
-export function createLabsOperator(request:LabJson,transfer:SignedMediaTransfer=createSignedMediaTransfer()):LabsOperator {
+/** signal aborts when the caller goes away; only the draft review acts on it. */
+export type LabsOperator = (body:unknown,signal?:AbortSignal)=>Promise<unknown>;
+export function createLabsOperator(request:LabJson,transfer:SignedMediaTransfer=createSignedMediaTransfer(),teacherQa?:TeacherQaAgent):LabsOperator {
   // Keep provider job identifiers server-side. A caller cannot request an arbitrary job.
   let dub:PracticeDub|undefined, dubAttempted=false;
-  return async (body:unknown) => {
+  return async (body:unknown,signal?:AbortSignal) => {
     const parsed=payload.safeParse(body);
     if(!parsed.success)throw new LabError("Consent and bounded lab inputs are required.");
     const data=parsed.data;
@@ -45,6 +49,14 @@ export function createLabsOperator(request:LabJson,transfer:SignedMediaTransfer=
           const result=await readPracticeDubOutputs(request,transfer,dub);
           if(!result)return {status:"processing",reviewRequired:true};
           return {status:"completed",targetLanguage:result.targetLanguage,audioBase64:Buffer.from(result.audio).toString("base64"),subtitles:result.subtitles,reviewRequired:true};
+        }
+        case "teacher-qa": {
+          if(!teacherQa)throw new LabError("Review draft is not configured. Set SARVAM_TEACHER_QA_AGENT_ID on the local operator and restart it.");
+          // The agent receives the built message and nothing else; its reply is checked against this exact draft.
+          const graph=parseGraph(data.graph);
+          let message:string;
+          try { message=buildTeacherQaMessage(graph); } catch(error) { throw new LabError((error as Error).message); }
+          return teacherQaResult(graph,await teacherQa(message,signal));
         }
       }
     } catch(error) {
