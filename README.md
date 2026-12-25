@@ -60,6 +60,23 @@ A recording’s compile response and `compile-wav` JSON can include a top-level 
 
 API contracts: [Saaras STT](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe), [Token Factory](https://docs.sarvam.ai/api/token-factory/chat-completions), [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text), [Bulbul TTS](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api). The manually dispatched main-only smoke workflow uses synthetic input; normal CI uses mocks. Passing mocked tests is not evidence of live API success. On December 25, the [manual live smoke](https://github.com/Abm32/skill-compiler/actions/runs/51655089570) passed on synthetic input: Sarvam 105B returned a source-linked proposal, Sarvam Translate returned nonempty learner wording, Bulbul returned WAV from a locally reviewed fixture, and Saaras produced a transcript-derived draft from the synthetic speech. This verifies endpoint transport and basic contract handling, not translation accuracy, pronunciation quality, or a physical learner outcome.
 
+## Reproduce the judging walkthrough
+
+The [Judging walkthrough](https://github.com/Abm32/skill-compiler/actions/workflows/judging-walkthrough.yml) workflow captures the actual offline application in a fresh Chromium session. It generates a silent, captioned 72-second MP4, nine original UI frames and a manifest from an asserted synthetic Teach → Debug → Learn → revised release flow. It does not send requests to Sarvam or simulate a physical learning outcome. The separately linked live smoke establishes only the API contract behavior.
+
+To reproduce on a Linux developer machine with Node 24+, Python 3, Chromium via Playwright, FFmpeg/FFprobe (with drawtext/libx264) and DejaVu/Noto Malayalam fonts:
+
+```sh
+npm ci
+npm run build
+npx playwright install --with-deps chromium
+python3 -m http.server 4173 --bind 127.0.0.1 --directory out
+# In a separate terminal, in the repository:
+node --import tsx scripts/capture-demo.ts
+```
+
+Review the result at `test-results/judging-walkthrough/skill-compiler-walkthrough.mp4`. The output is generated, ignored by Git, and contains no participant data, private recording or API key.
+
 ## Limitations
 
 The validator verifies structural and literal-source constraints. Local approvals are not cryptographic signatures or verified identities, and a supporting quote does not establish semantic correctness. No population-level learning claim or physical learner result is made until tested and recorded. The public studio is not an unauthenticated Sarvam API proxy.
