@@ -2,6 +2,8 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 // Not imported from local-operator.ts: its static file serving would be traced into the server bundle.
 import { OperatorError, compileBody, maxClipBytes, speakBody, type LocalProvider } from "./sarvam.ts";
+import type { LabsOperator } from "./labs/operator.ts";
+import { LabError } from "./labs/transport.ts";
 
 /** Runs Redis commands in order and returns each reply as an integer. */
 export type Store = (commands: (string | number)[][]) => Promise<number[]>;
@@ -13,35 +15,54 @@ export type Caps = { total: number; daily: number; visitor: number };
 const audioSecond = 49 / 6; // ₹0.49 a minute
 const translatedCharacter = 2; // ₹2 per 1,000 characters
 const spokenCharacter = 3; // Bulbul v3, ₹3 per 1,000 characters
-// One sarvam-105b proposal, as an upper bound: every request byte counted as an input token at ₹10
-// per million, plus the adapter's 2,000-token output limit at ₹25 per million. These are listed as
-// introductory prices ending with 2026, so read the price list again in January.
-const proposalBytesPerMilli = 100;
-const proposalOutput = 50;
-// The largest bill one request can cause: 30 s of audio (245), one proposal for a 4,000-character
-// transcript (under 400) and sixteen 300-character quotes (9,600); or one 400-character spoken
-// step. Held before the call, then refunded down to the metered spend.
-const reservation = { compile: 10_500, speak: 1_200 };
+const dictatedSecond = 25 / 3; // Dictate, ₹0.50 a minute
+const extractedPage = 1_000; // Document AI extract in basic mode, ₹1 a page
+const prismByte = 0.004; // sarvam-prism, ₹4 per million input tokens and nothing for output
+// Chat models, per input and output token (₹ per million tokens divided by 1,000). A request is
+// charged as an upper bound: every request byte as one input token, plus its whole max_tokens.
+// sarvam-105b is listed at an introductory price ending with 2026, so read the list again in January.
+const chatToken: Record<string, [number, number]> = { "sarvam-105b": [0.01, 0.025], "glm5.3-flash": [0.0135, 0.045] };
+// The largest bill one request can cause, held before the call and refunded down to the metered
+// spend. compile: 30 s of audio (245), one proposal for a 4,000-character transcript (under 400)
+// and sixteen 300-character quotes (9,600). speak: one 400-character step. rehearse: 8,000
+// characters of step context to glm5.3-flash with 800 output tokens (under 400). triage: 6,000
+// characters to Prism (under 80). dictate: 30 s (259). document: one page.
+const reservation = { compile: 10_500, speak: 1_200, rehearse: 500, triage: 100, dictate: 300, document: 1_000 };
+type Operation = keyof typeof reservation;
 const maxBodyBytes = 1_600_000;
 
-function callCost(url: string, body: unknown): number {
-  if (body instanceof FormData) {
-    const clip = body.get("file");
-    // Billed per second: count a started second as a whole one.
-    return Math.ceil(Math.ceil((clip instanceof Blob ? clip.size : maxClipBytes) / 32_000) * audioSecond);
-  }
-  const json = typeof body === "string" ? body : "{}";
-  const data = JSON.parse(json) as { input?: unknown; text?: unknown };
+/** Price one outgoing provider request. A request with no price is never sent. */
+function callCost(url: string, init?: RequestInit): number {
   const path = new URL(url).pathname;
-  if (path === "/translate") return translatedCharacter * String(data.input ?? "").length;
-  if (path === "/text-to-speech") return spokenCharacter * String(data.text ?? "").length;
-  return Math.ceil(Buffer.byteLength(json) / proposalBytesPerMilli) + proposalOutput;
+  const body = init?.body;
+  if ((init?.method ?? "GET") === "GET") {
+    // Polling a document job that was already paid for.
+    if (/^\/doc-ai\/v1\/job\/[A-Za-z0-9_-]{1,120}\/(status|results)$/u.test(path)) return 0;
+  } else if (body instanceof FormData) {
+    const file = body.get("file");
+    // Billed per second: count a started second as a whole one.
+    const seconds = Math.ceil((file instanceof Blob ? file.size : maxClipBytes) / 32_000);
+    if (path === "/speech-to-text") return Math.ceil(seconds * audioSecond);
+    if (path === "/v2/dictate") return Math.ceil(seconds * dictatedSecond);
+    if (path === "/doc-ai/v1/job/extract" && body.get("mode") === "basic") return extractedPage;
+  } else if (typeof body === "string") {
+    const data = JSON.parse(body) as { input?: unknown; text?: unknown; model?: unknown; max_tokens?: unknown };
+    const bytes = Buffer.byteLength(body);
+    if (path === "/translate") return translatedCharacter * String(data.input ?? "").length;
+    if (path === "/text-to-speech") return spokenCharacter * String(data.text ?? "").length;
+    if (path === "/v2/systemone" && data.model === "sarvam-prism") return Math.ceil(bytes * prismByte);
+    const price = path === "/v2/chat/completions" ? chatToken[String(data.model)] : undefined;
+    if (price && typeof data.max_tokens === "number" && data.max_tokens > 0) {
+      return Math.ceil(bytes * price[0]) + Math.ceil(data.max_tokens * price[1]);
+    }
+  }
+  throw new Error("This provider request has no price, so it was not sent.");
 }
 
 /** Wrap the provider transport so every outgoing request is priced before it is sent. */
 export function metered(spend: Spend, send: typeof fetch = fetch): typeof fetch {
   return (async (url, init) => {
-    spend(callCost(String(url), init?.body));
+    spend(callCost(String(url), init));
     return send(url, init);
   }) as typeof fetch;
 }
@@ -91,9 +112,10 @@ function reply(status: number, value: unknown): Response {
  * store cannot be reached, nothing is sent to the provider.
  */
 export function createHostedOperator(options: {
-  store?: Store; provider?: (spend: Spend) => LocalProvider; caps: Caps; now?: () => Date;
+  store?: Store; provider?: (spend: Spend) => LocalProvider; labs?: (spend: Spend) => LabsOperator;
+  caps: Caps; now?: () => Date;
 }) {
-  const { store, provider } = options;
+  const { store, provider, labs } = options;
   const limits = [options.caps.total, options.caps.daily, options.caps.visitor].map(credits => credits * 1_000);
   function counters(request: Request): string[] {
     // ponytail: trusts the first X-Forwarded-For hop and, below, the Host header. Vercel sets both.
@@ -106,20 +128,22 @@ export function createHostedOperator(options: {
   }
 
   return async function handle(request: Request, operation: string): Promise<Response> {
-    if (request.method === "GET" && operation === "status") {
-      // remaining counts spoken steps and compiles counts compilations that still fit every cap.
+    if (request.method === "GET" && (operation === "status" || operation === "lab-status")) {
+      // remaining counts the cheaper requests that still fit every cap (spoken steps, or cue-card
+      // scans for the labs) and compiles counts compilations.
       const off = { available: true, configured: false, hosted: true, remaining: 0, compiles: 0 };
-      if (!store || !provider) return reply(200, off);
+      const unit = operation === "status" ? reservation.speak : reservation.document;
+      if (!store || !(operation === "status" ? provider : labs)) return reply(200, off);
       try {
         const used = await store(counters(request).map(key => ["GET", key]));
         const left = Math.min(...used.map((milli, index) => limits[index]! - milli));
         const fits = (hold: number) => Math.max(0, Math.floor(left / hold));
-        return reply(200, { ...off, configured: true, remaining: fits(reservation.speak), compiles: fits(reservation.compile) });
+        return reply(200, { ...off, configured: true, remaining: fits(unit), compiles: fits(reservation.compile) });
       } catch {
         return reply(200, off);
       }
     }
-    if (request.method !== "POST" || (operation !== "compile" && operation !== "speak")) {
+    if (request.method !== "POST" || (operation !== "compile" && operation !== "speak" && operation !== "lab")) {
       return reply(404, { error: "Unknown operation." });
     }
     const origin = request.headers.get("origin");
@@ -139,23 +163,37 @@ export function createHostedOperator(options: {
     } catch {
       return reply(400, { error: "Invalid JSON." });
     }
-    let run: (sarvam: LocalProvider) => Promise<unknown>;
-    if (operation === "compile") {
+    let charge: Operation;
+    let run: ((spend: Spend) => Promise<unknown>) | undefined;
+    if (operation === "lab") {
+      const { kind, consent } = (body && typeof body === "object" ? body : {}) as { kind?: unknown; consent?: unknown };
+      if (consent !== true) return reply(400, { error: "Explicit lab consent is required." });
+      if (kind === "dubbing-start" || kind === "dubbing-output") {
+        return reply(422, { error: "Dubbing costs too much for the shared demo budget. It runs only in the private local studio." });
+      }
+      if (kind !== "rehearse" && kind !== "triage" && kind !== "dictate" && kind !== "document") {
+        return reply(400, { error: "Choose one of the available labs." });
+      }
+      charge = kind;
+      run = labs && (spend => labs(spend)(body));
+    } else if (operation === "compile") {
       const parsed = compileBody.safeParse(body);
       if (!parsed.success) return reply(400, { error: "Consent and a bounded source are required." });
       const data = parsed.data;
       const source = "transcript" in data
         ? { transcript: data.transcript } : { clip: new Uint8Array(Buffer.from(data.wavBase64, "base64")) };
-      run = sarvam => sarvam.draft({ ...source, sourceLanguage: data.sourceLanguage, targetLanguage: data.targetLanguage });
+      charge = operation;
+      run = provider && (spend => provider(spend).draft({ ...source, sourceLanguage: data.sourceLanguage, targetLanguage: data.targetLanguage }));
     } else {
       const parsed = speakBody.safeParse(body);
       if (!parsed.success) return reply(400, { error: "Consent, release and step are required." });
-      run = sarvam => sarvam.speak(parsed.data.release, parsed.data.nodeId);
+      charge = operation;
+      run = provider && (spend => provider(spend).speak(parsed.data.release, parsed.data.nodeId));
     }
-    if (!store || !provider) return reply(503, { error: "The live studio is not configured on this deployment." });
+    if (!store || !run) return reply(503, { error: "The live studio is not configured on this deployment." });
 
     const keys = counters(request);
-    const hold = reservation[operation];
+    const hold = reservation[charge];
     try {
       const after = await store([
         ...keys.map(key => ["INCRBY", key, hold]), ...keys.slice(1).map(key => ["EXPIRE", key, 172_800]),
@@ -169,11 +207,11 @@ export function createHostedOperator(options: {
     }
     let spent = 0;
     try {
-      const result = await run(provider(milli => { spent += milli; }));
+      const result = await run(milli => { spent += milli; });
       if (!Buffer.isBuffer(result)) return reply(200, result);
       return new Response(new Uint8Array(result), { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
     } catch (error) {
-      return error instanceof OperatorError
+      return error instanceof OperatorError || error instanceof LabError
         ? reply(422, { error: error.message }) : reply(500, { error: "The live studio request failed." });
     } finally {
       // A refund that fails leaves the hold in place, which only makes the cap stricter.

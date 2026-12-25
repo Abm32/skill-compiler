@@ -13,5 +13,14 @@ const server=createServer(createLocalOperator({origin,staticDir:resolve("out"),c
     return {schemaVersion:1,graph};
   },
   async speak(){return Buffer.from("mock audio response");},
+},labs:async (body)=>{
+  const value=body as {kind:string;graph?:{nodes:{id:string;anchor:{quote:string;segmentId:string}}[]};nodeId?:string;consent?:boolean};
+  if(!value.consent)throw new Error("Consent required.");
+  if(value.kind==="rehearse"){
+    const node=value.graph?.nodes.find(n=>n.id===value.nodeId);if(!node)throw new Error("Step missing.");
+    return {model:"glm5.3-flash",questions:[{nodeId:node.id,evidenceId:node.anchor.segmentId,exactQuote:node.anchor.quote,question:"Which flap should I use?"}]};
+  }
+  if(value.kind==="triage")return {model:"sarvam-prism",disposition:"suggestion",route:"ambiguity",probability:.95};
+  throw new Error("This test provider only supports text labs.");
 }}));
 server.listen(4174,"127.0.0.1");

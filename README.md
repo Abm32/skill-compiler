@@ -62,7 +62,14 @@ At those rates, compiling a 30-second recording with 600 characters of quoted st
 
 `vercel.json` selects the live build on Vercel. The per-visitor cap and the same-site check rely on the visitor address and hostname that the hosting proxy reports, which Vercel sets itself. Elsewhere, run `npm run build:live` and `npm run start:live` behind an HTTPS proxy that replaces `X-Forwarded-For` and forwards only your own hostname. Status checks and refused requests still use budget-store commands, so add a platform rate limit on `/api/operator/*`; if the store's quota runs out, live requests are refused. The lifetime counter is the `sc:total` key in the store, in thousandths of a credit.
 
-No live Sarvam call has been made through this path yet. Its tests use synthetic fixtures and a stand-in store.
+The hosted path has been exercised with one real synthetic compile and one spoken step on a deployment. Its automated tests use synthetic fixtures and a stand-in store.
+
+Four of the Skill Labs below also run on a hosted deployment through `/api/operator/lab`, under the same caps: rehearsal questions (at most 0.5 credits a request), report triage (0.1), Dictate (0.3) and one-page cue-card extraction (1). Dubbing stays in the private local studio, because it is priced at ₹40 a minute. A provider request with no known price is refused before it is sent.
+
+## Optional Skill Labs
+Open **Skill Labs** from the lesson studio. The five local operator experiments are independent from the main three lesson stages. Token Factory's open-weight GLM asks source-linked rehearsal questions; Prism suggests a report inbox route; Document AI extracts reviewable candidates from one synthetic cue-card photo; Dictate returns raw and cleaned question text separately; Content Studio starts one single-narrator, no-cloning dubbing job for a short original synthetic spoken clip and checks complete exports on demand. No lab automatically changes a graph, closes a report, approves a release, or publishes a file. The public offline preview makes none of these cloud calls. Normal CI validates request/response and UI behavior with mocks; **live verification: on 2026-12-25 the rehearsal, triage, Dictate and cue-card adapters each completed one real request with synthetic input; dubbing has not been run live**. Dubbing consumes more credits than the text labs; do not create a duplicate job on failure or delay.
+
+Voice Agents and Cowork require an authenticated Sarvam workspace and configured agent; their setup cards and prompts are not active integrations. See [workspace agent instructions and acceptance checks](docs/agent-labs.md).
 
 ## Optional command-line Sarvam operator
 
