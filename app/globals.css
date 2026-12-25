@@ -180,3 +180,110 @@ footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 16
 @media(max-width:830px){.teach-grid{grid-template-columns:1fr}.map-scroll{padding:5px}.graph-node{padding:7px 8px;gap:6px}.graph-node .kind-mark{width:9px;height:9px}.graph-node .issue-dot{display:none}.graph-node-title{font-size:.8rem}.map-legend{gap:6px 12px}.map-canvas{min-width:275px}}
 
 .preview-source { border-radius: 8px; border: 1px solid #d8e7df; background: #f0f7f2; padding: 10px 12px; margin: 10px 0; overflow-wrap: anywhere; }.preview-source .eyebrow{font-size:.64rem;line-height:1.5;margin-bottom:7px}.preview-source p{font-size:.88rem;line-height:1.7}.issue-list .meta{display:block}.issue-list .text-button{display:inline-block;margin-top:3px}.selected-panel .missing-cue{margin:10px 0}
+
+/* The lesson is the workspace's primary object, rather than a landing-page hero. */
+:root {
+  --ink: #182824;
+  --sub: #4c625b;
+  --line: #dce4df;
+  --paper: #f7f8f6;
+  --accent: #14624d;
+  --accent-dark: #104c3c;
+  --mint: #e7f2ec;
+  --shadow: 0 1px 2px #15291c09;
+}
+main.studio { max-width: 1440px; padding: 0 28px 36px; }
+.masthead { margin: 0 -28px; padding: 13px 28px; border-radius: 0; background: #183832; box-shadow: none; border-bottom: 1px solid #244b40; }
+.wordmark { font-size: 1.16rem; }
+.brand-icon { width: 36px; height: 36px; }
+.brand-description { font-size: .73rem; }
+.lesson-header { display:flex; align-items:flex-end; justify-content:space-between; gap:22px; padding:25px 0 19px; }
+.lesson-identity { min-width:0; }
+.lesson-breadcrumb { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:.79rem; font-weight:650; color:var(--accent); margin-bottom:9px; }
+.lesson-breadcrumb span { color:var(--sub); font-weight:500; }
+.lesson-header h1 { font-size:clamp(1.72rem,3vw,2.65rem); line-height:1.12; font-weight:740; letter-spacing:-.045em; }
+.lesson-description { color:var(--sub); font-size:.9rem; margin-top:7px; max-width:58ch; }
+.project-status { gap:8px; margin-top:13px; }
+.language-pair { color:var(--accent); font-size:.76rem; font-weight:720; display:inline-flex; align-items:center; gap:5px; border:1px solid #c4d9cc; padding:4px 8px; border-radius:6px; background:#f3faf5; }
+.status-pill { border-radius:6px; }
+.project-actions { flex-shrink:0; padding-bottom:2px; }
+.project-actions .btn { min-height:38px; }
+.project-actions .text-button { margin-left:5px; color:var(--sub); }
+.tabs { background:#fff; gap:0; padding:0 5px; border:1px solid var(--line); border-radius:12px 12px 0 0; margin:0 0 0; }
+.tabs button { border:0; border-radius:0; border-bottom:3px solid transparent; background:transparent; padding:11px 16px 9px; gap:10px; }
+.tabs button:not(:last-child) { border-right:1px solid var(--line); }
+.tabs button.active { border-color:transparent; border-right-color:var(--line); border-bottom-color:var(--accent); background:#f1f7f3; box-shadow:none; }
+.tabs button:hover:not(.active) { background:#f5f8f5; }
+.tabs button:focus-visible { outline-offset:-4px; }
+.stage-index { width:31px; height:31px; border-radius:50%; font-size:.74rem; }
+.stage-copy { gap:1px; }.stage-copy strong { font-size:.95rem; }.stage-copy small { font-size:.75rem; }
+.stage-arrow { opacity:.75; }
+.workspace-grid { margin-top:12px; gap:12px; }
+.panel-stack { gap:12px; min-width:0; }
+.panel { border-radius:11px; padding:20px; background:#fff; box-shadow:var(--shadow); }
+.eyebrow { text-transform:none; letter-spacing:.015em; font-size:.78rem; font-weight:650; color:var(--sub); margin-bottom:4px; }
+.panel-head { margin-bottom:12px; }
+.panel-head h2 { font-size:1.21rem; }
+.teach-grid { grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr); }
+.map-panel .panel-head .eyebrow { color:var(--accent); }
+.map-legend { margin:8px 0 12px; }
+.map-scroll { border-radius:8px; background:radial-gradient(#d8e3db 1px,transparent 1px) 0 0/19px 19px,#fbfcfa; }
+.graph-node { box-shadow:0 1px 2px #18382b10; border-radius:7px; }
+.graph-node-title { font-weight:680; }
+.graph-node[aria-pressed=true] { background:#eaf4ee; }
+.graph-node.node-flagged { background:#fff7e9; }
+.branch-summary { margin-top:10px; padding-top:10px; }
+.branch-summary li { background:#f6f8f6; border:1px solid #e6ece6; }
+.selected-panel { border-top:1px solid var(--line); position:relative; padding:20px; }
+.selected-panel::before { position:absolute; content:""; inset:13px auto 13px 0; width:3px; background:var(--accent); border-radius:0 4px 4px 0; }
+.inspector-head { margin-bottom:6px; }
+.selected-panel .instruction-preview { font-size:1.4rem; font-weight:680; margin:10px 0 13px; line-height:1.4; }
+.preview-source { border-radius:7px; border-color:#dce7df; background:#f5f8f5; }
+.preview-source .eyebrow { font-size:.76rem; }
+.segment.active-segment { border-color:#a7c8b5; background:#edf5ef; }
+.missing-cue { border-left:3px solid #bc813e; background:#fff6e8; margin:13px 0; }
+.selected-panel .btn { min-height:42px; }
+.learning-card { border-top:1px solid var(--line); padding:clamp(22px,3vw,37px); }
+.learning-card .lesson-kicker { margin-top:20px; }
+.learning-card .instruction-preview { font-weight:600; }
+.learning-card .cue-box { background:#edf6ef; color:var(--ink); border-left-color:var(--accent); }
+.learning-card .cue-box .eyebrow { color:var(--accent); }
+.btn { border-radius:7px; }
+.btn.primary { box-shadow:0 1px 2px #0e382b18; }
+.notice { margin-top:12px; margin-bottom:0; }
+.learn-controls { margin:12px 0 0; }
+footer { margin-top:20px; }
+@media(max-width:830px) {
+  main.studio { padding:0 15px 30px; }
+  .masthead { margin:0 -15px; padding:12px 15px; }
+  .lesson-header { align-items:flex-start; flex-direction:column; gap:13px; padding:18px 0 14px; }
+  .project-actions { justify-content:flex-start; }
+  .teach-grid { grid-template-columns:minmax(0,1fr); }
+  .tabs button { gap:6px; padding:10px 8px 8px; }
+  .stage-index { width:27px; height:27px; font-size:.7rem; }
+  .panel { padding:16px; }
+  .selected-panel { padding:16px; }
+}
+@media(max-width:430px) {
+  main.studio { padding:0 11px 24px; }
+  .masthead { margin:0 -11px; padding:10px 11px; }
+  .brand-description { font-size:.65rem; }
+  .brand-icon { width:30px; height:30px; }
+  .wordmark { font-size:1rem; }
+  .lesson-header h1 { font-size:1.7rem; }
+  .lesson-header { padding:15px 0 12px; gap:10px; }
+  .lesson-breadcrumb { font-size:.73rem; margin-bottom:7px; }
+  .lesson-description { font-size:.83rem; }
+  .project-status { gap:5px; margin-top:10px; }
+  .language-pair,.status-pill { font-size:.68rem; padding:4px 6px; }
+  .project-actions { gap:6px; flex-shrink:1; }
+  .project-actions .btn { padding:7px 10px; min-height:34px; font-size:.76rem; }
+  .project-actions .text-button { margin-left:0; }
+  .tabs { padding:0 2px; }
+  .tabs button { padding:9px 5px 8px; gap:5px; }
+  .stage-index { width:22px;height:22px;font-size:.65rem; }
+  .stage-copy strong { font-size:.81rem; }
+  .panel { padding:14px; }
+  .selected-panel .instruction-preview { font-size:1.22rem; }
+  .learn-controls { align-items:flex-start; }
+}

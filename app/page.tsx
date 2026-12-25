@@ -79,13 +79,16 @@ export default function Home() {
       </div>
       <div className="header-meta"><span className="workspace-badge"><i/> Local workspace</span><a href="https://github.com/Abm32/skill-compiler" className="header-link">GitHub <Arrow/></a></div>
     </header>
-    <section className="hero">
-      <div><p className="eyebrow hero-label">Lesson studio <span>/</span> Research prototype</p><h1>Compile human expertise.</h1><p className="subtitle">Turn a missing instruction into a reviewed, reusable lesson.</p></div>
-      <div className="hero-summary"><span className="hero-tag">LANGUAGE PAIR</span><strong>{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</strong><span className="meta">Source-linked · Review before release</span></div>
-    </section>
-    <section className="project-bar">
-      <div className="project-title"><p className="eyebrow">Current lesson</p><h2>{project.draft.title||"Untitled lesson"}</h2>
-        <div className="project-status"><span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"diagnostic":"diagnostics"}` : "No structural findings"}</span><span className="status-pill">{project.releases.length} {project.releases.length===1?"release":"releases"}</span></div>
+    <section className="lesson-header" aria-label="Current lesson">
+      <div className="lesson-identity">
+        <p className="lesson-breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span> Lesson studio</p>
+        <h1>{project.draft.title||"Untitled lesson"}</h1>
+        <p className="lesson-description">Compile human expertise. Capture the source, repair missing cues, and release a reviewed lesson.</p>
+        <div className="project-status">
+          <span className="language-pair">{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</span>
+          <span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"diagnostic":"diagnostics"}` : "No structural findings"}</span>
+          <span className="status-pill">{project.releases.length} {project.releases.length===1?"release":"releases"}</span>
+        </div>
       </div>
       <div className="project-actions"><label className="btn secondary file-button">Import JSON<input type="file" accept=".json,application/json" onChange={loadFile}/></label><button className="btn secondary" onClick={()=>downloadText(exportDraft(project),"skill-draft.json")}>Export draft</button><button className="text-button" onClick={()=>setConfirmReset(!confirmReset)}>Clear project</button></div>
     </section>

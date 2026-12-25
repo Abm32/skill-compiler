@@ -4,7 +4,7 @@ import { paperParcelDraft } from "../src/fixture.ts";
 
 test("repair a missing cue, release, report, and publish a revised lesson", async ({page})=>{
   await page.goto("/");
-  await expect(page.getByRole("heading",{name:"Compile human expertise."})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Fold an empty paper parcel",level:1})).toBeVisible();
   await page.getByRole("button",{name:/02 Debug/}).click();
   await expect(page.getByTestId("issue-count")).toHaveText("1");
   await expect(page.getByTestId("review-source")).toBeDisabled();
@@ -200,3 +200,4 @@ test("320px mobile workspace supports teach, debug and reviewed release without 
   await page.getByRole("button",{name:"Next step"}).click();
   expect(await fits()).toBeTruthy();
 });
+
