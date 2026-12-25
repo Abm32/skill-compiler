@@ -21,7 +21,7 @@ const labs=[
   {id:"dictate", product:"Dictate", title:"Clean a spoken question", desc:"Compare the raw transcript with edited wording before copying either.", evidence:"Live API adapter tested · synthetic speech; hosted route implemented, not independently live-smoked."},
   {id:"dubbing", product:"Content Studio", title:"Dub a micro-lesson", desc:"Use one short synthetic narrator and a preset voice. Review audio and subtitles.", evidence:"Local-only prototype · provider live test pending; disabled on hosted demo for cost control."},
   {id:"voice", product:"Voice Agents", title:"Practice check-in", desc:"A workspace agent asks where a learner is stuck, without teaching beyond the release.", evidence:"Private workspace draft · behaviour tested in text chat; voice session and app connection not verified."},
-  {id:"cowork", product:"Cowork", title:"Teacher QA assistant", desc:"A workspace agent checks a synthetic draft for omissions and prepares a review list.", evidence:"Private workspace agent · Playground tested with source-segment quotes. Human review required; not connected to app."},
+  {id:"cowork", product:"Cowork", title:"Teacher QA assistant", desc:"A workspace agent checks a synthetic draft for omissions and prepares a review list.", evidence:"Private workspace agent · Playground tested with source-segment quotes. Human review required; not connected to the app. A reply can be pasted into Debug by hand and is checked there."},
 ] as const;
 type Lab=typeof labs[number]["id"];
 type Status={configured:boolean;remaining:number;hosted?:boolean};
