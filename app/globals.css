@@ -302,3 +302,20 @@ footer { margin-top:20px; }
   .practice-switcher select { flex:1 1 0; min-width:0; }
   .choice-navigation .btn.primary { flex:1 0 100%; justify-content:space-between; text-align:left; white-space:normal; overflow-wrap:normal; }
 }
+
+/* Optional lab tools remain separate from the three lesson stages. */
+.labs-grid { display:grid; grid-template-columns:minmax(270px, .8fr) minmax(0, 1.7fr); gap:18px; align-items:start; }
+.lab-list { display:grid; gap:7px; padding:12px; }
+.lab-option { text-align:left; background:transparent; border:1px solid transparent; border-radius:9px; padding:12px; color:var(--ink); display:grid; gap:4px; }
+.lab-option.active { background:var(--mint); border-color:#a1cbbc; }
+.lab-option:hover { border-color:var(--line); }
+.lab-option .eyebrow { margin:0; color:var(--accent); }
+.lab-option small { color:var(--sub); line-height:1.4; }
+.lab-panel { min-width:0; padding:24px; }
+.lab-summary,.lab-output { border:1px solid var(--line); background:#f8faf9; border-radius:9px; padding:14px; margin:14px 0; }
+.lab-output .comparison-columns { margin:12px 0; }
+.lab-candidate,.lab-results li { margin-bottom:10px; overflow-wrap:anywhere; }
+.lab-transcript { max-width:100%; padding:14px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; border-radius:9px; background:var(--paper); max-height:360px; overflow:auto; font-size:.8rem; }
+.lab-panel audio { width:100%; }
+@media (max-width:850px) { .labs-grid { grid-template-columns:1fr; } .lab-list { grid-template-columns:repeat(2,minmax(0,1fr)); } .lab-panel { padding:16px; } }
+@media (max-width:520px) { .lab-list { grid-template-columns:1fr; max-height:280px; overflow:auto; } .header-meta .header-link:last-child { display:none; } }

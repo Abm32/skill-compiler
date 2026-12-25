@@ -80,7 +80,7 @@ export default function Home() {
         <span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M8 8h16M8 8v16M24 8v16M8 24h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><circle cx="8" cy="8" r="3.7" fill="currentColor"/><circle cx="24" cy="8" r="3.7" fill="currentColor"/><circle cx="8" cy="24" r="3.7" fill="currentColor"/><circle cx="24" cy="24" r="3.7" fill="currentColor"/></svg></span>
         <div><p className="wordmark">Skill Compiler<span>.</span></p><p className="brand-description">Knowledge, made teachable.</p></div>
       </div>
-      <div className="header-meta"><span className="workspace-badge"><i/> Local workspace</span><a href="https://github.com/Abm32/skill-compiler" className="header-link">GitHub <Arrow/></a></div>
+      <div className="header-meta"><span className="workspace-badge"><i/> Local workspace</span><a href="./labs.html" className="header-link">Skill Labs <Arrow/></a><a href="https://github.com/Abm32/skill-compiler" className="header-link">GitHub <Arrow/></a></div>
     </header>
     <section className="lesson-header" aria-label="Current lesson">
       <div className="lesson-identity">
