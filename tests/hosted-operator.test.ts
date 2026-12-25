@@ -4,6 +4,8 @@ import { Buffer } from "node:buffer";
 import { createHostedOperator, metered, upstash, type Store } from "../src/hosted-operator.ts";
 import type { LocalProvider } from "../src/local-operator.ts";
 import { OperatorError, Sarvam } from "../src/sarvam.ts";
+import { createLabsOperator, type LabsOperator } from "../src/labs/operator.ts";
+import { createLabJson, LabError } from "../src/labs/transport.ts";
 import { paperParcelDraft } from "../src/fixture.ts";
 import { createProject, editCue, exampleCorrection, exportRelease, publish, reviewDraft } from "../src/project.ts";
 import { silentPcmFixture } from "./fixtures/silent-pcm.ts";
@@ -33,6 +35,7 @@ function memoryStore() {
 function studio(options: {
   spends?: number; fail?: Error; store?: false | ((memory: Store) => Store); caps?: typeof caps; now?: () => Date;
   provider?: false | ((spend: (milli: number) => void) => LocalProvider);
+  labs?: (spend: (milli: number) => void) => LabsOperator;
 } = {}) {
   const memory = memoryStore();
   let calls = 0;
@@ -45,7 +48,7 @@ function studio(options: {
         speak: async () => { await run(); return Buffer.from("mock-audio"); },
       } satisfies LocalProvider;
     }),
-    caps: options.caps ?? caps, now: options.now,
+    caps: options.caps ?? caps, now: options.now, labs: options.labs,
   });
   // A null header value removes that header from the request.
   const post = (body: unknown, operation = "compile", changes: Record<string, string | null> = {}) => {
@@ -58,7 +61,7 @@ function studio(options: {
       method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body),
     }), operation);
   };
-  const status = (ip = "203.0.113.7") => handle(new Request(site + "/api/operator/status", { headers: { "x-forwarded-for": ip } }), "status")
+  const status = (ip = "203.0.113.7", operation = "status") => handle(new Request(site + "/api/operator/" + operation, { headers: { "x-forwarded-for": ip } }), operation)
     .then(response => response.json());
   return { post, status, calls: () => calls, spent: memory.spent };
 }
@@ -262,4 +265,83 @@ test("the Upstash store posts one authenticated pipeline and refuses error repli
   await assert.rejects(respond(JSON.stringify([{ result: "not a number" }]))([["GET", "a"]]), /budget store/i);
   await assert.rejects(respond("unauthorized", 401)([["GET", "a"]]), /budget store/i);
   await assert.rejects(respond(JSON.stringify([]))([["GET", "a"]]), /budget store/i);
+});
+
+test("a lab request is charged what its provider calls cost, and only the four capped labs run here", async () => {
+  let calls = 0;
+  const s = studio({ labs: spend => async () => { calls++; spend(40); return { questions: [] }; } });
+  const lab = (body: object) => s.post(body, "lab");
+  assert.deepEqual(await s.status("203.0.113.7", "lab-status"), { available: true, configured: true, hosted: true, remaining: 25, compiles: 2 });
+  const response = await lab({ kind: "rehearse", consent: true, graph: {}, nodeId: "tuck" });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { questions: [] });
+  assert.equal(s.spent("sc:total"), 40);
+
+  assert.equal((await lab({ kind: "rehearse", graph: {}, nodeId: "tuck" })).status, 400, "consent is required");
+  assert.equal((await lab({ kind: "summarise", consent: true })).status, 400);
+  for (const kind of ["dubbing-start", "dubbing-output"]) {
+    const refused = await lab({ kind, consent: true });
+    assert.equal(refused.status, 422);
+    assert.match((await refused.json() as { error: string }).error, /private local studio/);
+  }
+  assert.equal((await lab({ kind: "triage", consent: true }, )).status, 200);
+  assert.equal(calls, 2);
+  assert.equal(s.spent("sc:total"), 80);
+
+  const failing = studio({ labs: spend => async () => { spend(7); throw new LabError("Lab could not complete."); } });
+  const failed = await failing.post({ kind: "triage", consent: true }, "lab");
+  assert.equal(failed.status, 422);
+  assert.equal(failing.spent("sc:total"), 7);
+
+  const withoutLabs = studio();
+  assert.equal((await withoutLabs.post({ kind: "triage", consent: true }, "lab")).status, 503);
+  assert.deepEqual(await withoutLabs.status("203.0.113.7", "lab-status"), off);
+});
+
+test("each real lab adapter is priced before sending, inside its hold, and an unpriced request is never sent", async () => {
+  const sent: string[] = [];
+  // The provider answers HTTP 500, so each adapter stops after the call it was charged for.
+  const s = studio({ labs: spend => createLabsOperator(createLabJson("test-key", metered(spend, (async url => {
+    sent.push(new URL(String(url)).pathname);
+    return new Response("{}", { status: 500 });
+  }) as typeof fetch))) });
+  const graph = paperParcelDraft();
+  const speech = Buffer.alloc(44 + 32_000 * 30, 1);
+  silentPcmFixture().copy(speech, 0, 0, 44);
+  speech.writeUInt32LE(speech.length - 8, 4);
+  speech.writeUInt32LE(speech.length - 44, 40);
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 8, 0, 0, 0, 8]), Buffer.alloc(9),
+    Buffer.from([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]),
+  ]);
+  const holds: [object, string, number, number][] = [
+    [{ kind: "rehearse", graph, nodeId: "tuck" }, "/v2/chat/completions", 37, 500],
+    [{ kind: "triage", graph, nodeId: "tuck", message: "Which edge do I tuck under?" }, "/v2/systemone", 1, 100],
+    [{ kind: "dictate", language: "en-IN", wavBase64: speech.toString("base64") }, "/v2/dictate", 259, 300],
+    [{ kind: "document", syntheticCard: true, language: "en-IN", imageBase64: png.toString("base64") }, "/doc-ai/v1/job/extract", 1_000, 1_000],
+  ];
+  let total = 0;
+  for (const [body, path, least, hold] of holds) {
+    await s.post({ consent: true, ...body }, "lab");
+    assert.equal(sent.at(-1), path);
+    const cost = s.spent("sc:total") - total;
+    assert.ok(cost >= least && cost <= hold, path + " cost " + cost + " is between " + least + " and its hold of " + hold);
+    total += cost;
+  }
+  assert.equal(sent.length, 4);
+
+  let spent = 0;
+  const priced = metered(milli => { spent += milli; }, (async url => { sent.push(String(url)); return new Response("{}"); }) as typeof fetch);
+  const unpriced: [string, RequestInit][] = [
+    ["https://api.sarvam.ai/dubbing/jobs", { method: "POST", body: "{}" }],
+    ["https://api.sarvam.ai/v2/chat/completions", { method: "POST", body: JSON.stringify({ model: "glm5.3", max_tokens: 10 }) }],
+    ["https://api.sarvam.ai/v2/chat/completions", { method: "POST", body: JSON.stringify({ model: "sarvam-105b" }) }],
+    ["https://api.sarvam.ai/doc-ai/v1/job/extract", { method: "POST", body: new FormData() }],
+    ["https://api.sarvam.ai/v2/dictate", { method: "GET" }],
+  ];
+  for (const [url, init] of unpriced) await assert.rejects(priced(url, init), /no price/);
+  assert.equal(sent.length, 4, "nothing unpriced reached the provider");
+  assert.equal(spent, 0);
+  await priced("https://api.sarvam.ai/doc-ai/v1/job/job-1/status", { method: "GET" });
+  assert.equal(spent, 0, "polling a paid document job is free");
 });

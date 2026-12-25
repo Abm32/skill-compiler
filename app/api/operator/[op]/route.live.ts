@@ -1,4 +1,6 @@
 import { createHostedOperator, metered, upstash } from "../../../../src/hosted-operator";
+import { createLabsOperator } from "../../../../src/labs/operator";
+import { createLabJson } from "../../../../src/labs/transport";
 import { Sarvam } from "../../../../src/sarvam";
 
 // Only built when SKILL_COMPILER_LIVE=1 (see next.config.ts); the static export has no server.
@@ -18,6 +20,7 @@ function credits(name: string, fallback: number): number {
 const handle = createHostedOperator({
   store: storeUrl && storeToken ? upstash(storeUrl, storeToken) : undefined,
   provider: key ? spend => new Sarvam(key, metered(spend)) : undefined,
+  labs: key ? spend => createLabsOperator(createLabJson(key, metered(spend))) : undefined,
   caps: {
     total: credits("LIVE_CREDIT_CAP", 400),
     daily: credits("LIVE_DAILY_CREDIT_CAP", 100),
