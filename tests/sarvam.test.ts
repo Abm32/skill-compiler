@@ -95,3 +95,42 @@ test("speech accepts only graph with matching local review and returns validated
   assert.deepEqual(await sarvam.speak(exported,"tuck"),wav);
   assert.equal(calls,1);
 });
+
+test("all ten Indic practice languages and English use their exact mocked Translate and TTS codes", async () => {
+  const {studioLanguages}=await import("../src/languages.ts");
+  const {paperParcelDraft,exampleCorrectionFor}=await import("../src/fixture.ts");
+  const wav=Buffer.alloc(46);
+  wav.write("RIFF",0);wav.writeUInt32LE(38,4);wav.write("WAVE",8);
+  for (const {code} of studioLanguages) {
+    const sample=paperParcelDraft(code);
+    const calls:string[]=[];
+    const client=new Sarvam("test-key",stub((url,options)=>{
+      const payload=JSON.parse(String(options.body));
+      if(url.endsWith("/v2/chat/completions")){
+        const request=JSON.parse(payload.messages[1].content);
+        assert.equal(request.sourceLanguage,"ml-IN");
+        assert.equal(request.targetLanguage,code);
+        calls.push("chat");
+        return response(chat(proposal));
+      }
+      if(url.endsWith("/translate")) {
+        assert.equal(payload.source_language_code,"ml-IN");
+        assert.equal(payload.target_language_code,code);
+        calls.push("translate");
+        return response({translated_text:sample.nodes[0]!.translation});
+      }
+      assert.ok(url.endsWith("/text-to-speech"));
+      assert.equal(payload.language_code,code);
+      calls.push("speak");
+      return response({audios:[wav.toString("base64")]});
+    }));
+    const unreviewed=await client.draft({...input,targetLanguage:code});
+    assert.equal(unreviewed.graph.targetLanguage,code);
+    assert.equal("review" in unreviewed,false);
+    const c=exampleCorrectionFor(code)!;
+    const p=editCue(createProject(code),c.nodeId,c.sourceCue,c.learnerCue);
+    const release=publish(reviewDraft(reviewDraft(p,"source"),"translation"));
+    assert.deepEqual(await client.speak(JSON.parse(exportRelease(release,1)),"tuck"),wav);
+    assert.deepEqual(calls,code==="ml-IN"?["chat","speak"]:["chat","translate","translate","speak"]);
+  }
+});
