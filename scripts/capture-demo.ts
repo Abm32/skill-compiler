@@ -94,10 +94,17 @@ async function capture() {
 
 function render() {
   for (const [index, scene] of scenes.entries()) {
-    const captionFile = output + "/caption-" + String(index + 1).padStart(2, "0") + ".txt";
-    writeFileSync(captionFile, "SYNTHETIC WORKFLOW / " + String(index + 1).padStart(2, "0") + "\n" + scene.caption + "\n", "utf8");
-    const filter = "pad=1440:1040:0:0:color=0x182b25,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile="
-      + captionFile + ":expansion=none:fontcolor=white:fontsize=27:line_spacing=7:x=36:y=918";
+    const lines = ["SYNTHETIC WORKFLOW / " + String(index + 1).padStart(2, "0"), ...scene.caption.split("\n")];
+    if (lines.length !== 3) throw new Error("Each scene must have two caption lines.");
+    const filters = lines.map((line, i) => {
+      const captionFile = output + "/caption-" + String(index + 1).padStart(2, "0") + "-" + i + ".txt";
+      // One filter per line avoids drawing control-character fallback glyphs.
+      writeFileSync(captionFile, line, "utf8");
+      return "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile=" + captionFile
+        + ":expansion=none:fontcolor=" + (i === 0 ? "0xb5d2c5" : "white")
+        + ":fontsize=" + (i === 0 ? 20 : 27) + ":x=36:y=" + [914, 950, 986][i];
+    });
+    const filter = ["pad=1440:1040:0:0:color=0x182b25", ...filters].join(",");
     execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-framerate", "24",
       "-i", output + "/" + scene.frame, "-vf", filter, "-t", String(seconds), "-an",
       "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
