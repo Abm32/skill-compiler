@@ -84,6 +84,14 @@ export function upstash(url: string, token: string, send: typeof fetch = fetch):
   };
 }
 
+/**
+ * A voice session's cost is not known and cannot be capped once the browser holds its address,
+ * so a hosted deployment never issues one. There is no proxy here, only this answer.
+ */
+export function refuseVoiceCheckin(): Response {
+  return reply(422, { error: "A voice check-in has no known price, so it cannot run on the shared demo budget. It runs only on the private local operator." });
+}
+
 /** Read at most maxBodyBytes of the request, whatever its Content-Length claims. */
 async function boundedText(request: Request): Promise<string | undefined> {
   const reader = request.body?.getReader();
@@ -128,10 +136,12 @@ export function createHostedOperator(options: {
   }
 
   return async function handle(request: Request, operation: string): Promise<Response> {
+    if (operation === "voice") return refuseVoiceCheckin();
     if (request.method === "GET" && (operation === "status" || operation === "lab-status")) {
       // remaining counts the cheaper requests that still fit every cap (spoken steps, or cue-card
       // scans for the labs) and compiles counts compilations.
-      const off = { available: true, configured: false, hosted: true, remaining: 0, compiles: 0 };
+      // A voice check-in has no known price, so it is listed as refused here.
+      const off = { available: true, configured: false, hosted: true, remaining: 0, compiles: 0, voiceCheckin: "refused" };
       const unit = operation === "status" ? reservation.speak : reservation.document;
       if (!store || !(operation === "status" ? provider : labs)) return reply(200, off);
       try {

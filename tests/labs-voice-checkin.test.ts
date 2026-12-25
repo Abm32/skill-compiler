@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {createServer, type RequestListener} from "node:http";
+import {once} from "node:events";
+import {mkdtemp, writeFile, rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createHostedOperator, refuseVoiceCheckin} from "../src/hosted-operator.ts";
+import {createLocalOperator} from "../src/local-operator.ts";
 import {createProject, editCue, exampleCorrection, maxReportChars, publish, reportStuck, reviewDraft} from "../src/project.ts";
-import {learnerWordsFromTranscript, voiceCheckinMaxSessionMs} from "../src/labs/voice-checkin.ts";
+import {learnerWordsFromTranscript, voiceCheckinBaseUrl, voiceCheckinConsent, voiceCheckinConsentHeader, voiceCheckinMaxSessionMs} from "../src/labs/voice-checkin.ts";
 import {createVoiceCheckin, voiceCheckinConfig, voiceCheckinCooldownMs, voiceCheckinMaxPerRun, VoiceCheckinError, type VoiceCheckin} from "../src/labs/voice-checkin-address.ts";
 
 // Synthetic identifiers and an in-memory stand-in for the Voice Agents API. Nothing here reaches Sarvam.
@@ -106,6 +113,116 @@ test("voice check-in: needs all five variables, and a malformed one is named wit
     [{version:"0"},/^SARVAM_VOICE_AGENT_VERSION must be a positive whole number\.$/], [{version:"2&interaction_type=text"},/^SARVAM_VOICE_AGENT_VERSION/],
   ];
   for(const [change,message] of invalid)assert.throws(()=>createVoiceCheckin({...config,...change}),{message});
+});
+
+type Local = {origin:string; cookie:string; get:(path:string,headers?:Record<string,string>)=>Promise<Response>};
+async function withLocal(voice:VoiceCheckin|undefined, run:(local:Local)=>Promise<void>) {
+  const dir=await mkdtemp(join(tmpdir(),"skill-voice-test-"));
+  await writeFile(join(dir,"index.html"),"<h1>studio</h1>");
+  let handler:RequestListener=(_req,res)=>{res.end();};
+  const server=createServer((req,res)=>handler(req,res));
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const port=server.address();assert.ok(port&&typeof port!=="string");
+  const origin="http://127.0.0.1:"+port.port;
+  handler=createLocalOperator({origin,staticDir:dir,voice});
+  try {
+    const cookie=(await fetch(origin+"/")).headers.get("set-cookie")!.split(";")[0]!;
+    await run({origin,cookie,get:(path,headers={})=>fetch(origin+path,{headers:{cookie,[voiceCheckinConsentHeader]:voiceCheckinConsent,...headers}})});
+  } finally {
+    await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});
+    await rm(dir,{recursive:true,force:true});
+  }
+}
+// What the SDK requests when its baseUrl is voiceCheckinBaseUrl and its ids are placeholders.
+const sdkPath=voiceCheckinBaseUrl+"orgs/local/workspaces/local/apps/local/url?interaction_type=call&version=1";
+
+test("local operator issues a voice address to a consented same-origin session and ignores everything the caller sends", async () => {
+  const {issue,sent}=issuer();
+  await withLocal(issue,async({get,cookie,origin}) => {
+    const status=(path:string)=>fetch(origin+path,{headers:{cookie}}).then(response=>response.json()) as Promise<{voiceCheckin:string}>;
+    assert.equal((await status("/api/operator/status")).voiceCheckin,"available");
+    assert.equal((await status("/api/operator/lab-status")).voiceCheckin,"available");
+    const response=await get(voiceCheckinBaseUrl+"orgs/other-org/workspaces/other-ws/apps/other-app/url?interaction_type=text&version=999&user_identifier=someone",
+      {"x-api-key":"caller-key",authorization:"Bearer caller-key"});
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get("cache-control"),"no-store");
+    assert.deepEqual(await response.json(),address);
+    assert.equal(sent.length,1);
+    assert.equal(sent[0]!.url,upstream);
+    assert.deepEqual([...new Headers(sent[0]!.init!.headers).keys()].sort(),["accept","x-api-key"]);
+    assert.equal(new Headers(sent[0]!.init!.headers).get("x-api-key"),"voice-test-key");
+    // The cooldown reaches the SDK as 429 with the header it reads.
+    const again=await get(sdkPath);
+    assert.equal(again.status,429);
+    assert.equal(again.headers.get("x-retry-after"),"20");
+    assert.match((await again.json() as {error:string}).error,/Wait before starting another/);
+    assert.equal(sent.length,1);
+  });
+});
+
+test("local operator refuses a voice address without consent, session cookie or same origin, and on any other path or method", async () => {
+  const {issue,sent}=issuer();
+  await withLocal(issue,async({get,origin,cookie}) => {
+    assert.equal((await get(sdkPath,{[voiceCheckinConsentHeader]:""})).status,400);
+    assert.equal((await get(sdkPath,{[voiceCheckinConsentHeader]:"true"})).status,400);
+    assert.equal((await fetch(origin+sdkPath,{headers:{cookie}})).status,400);
+    assert.equal((await get(sdkPath,{cookie:""})).status,403);
+    assert.equal((await get(sdkPath,{cookie:"skill_local_session=guess"})).status,403);
+    assert.equal((await get(sdkPath,{origin:"https://untrusted.example"})).status,403);
+    assert.equal((await get(sdkPath,{"sec-fetch-site":"cross-site"})).status,403);
+    assert.equal((await get(sdkPath,{"sec-fetch-site":"none"})).status,403);
+    assert.equal((await get(voiceCheckinBaseUrl+"orgs/a/workspaces/b/apps/c/token")).status,404);
+    assert.equal((await get(voiceCheckinBaseUrl+"orgs/a/workspaces/b/apps/c/url/extra")).status,404);
+    assert.equal((await get("/api/operator/voice")).status,404);
+    const post=await fetch(origin+sdkPath,{method:"POST",headers:{cookie,origin,[voiceCheckinConsentHeader]:voiceCheckinConsent,"content-type":"application/json"},body:"{}"});
+    assert.equal(post.status,404);
+    assert.equal(sent.length,0);
+    assert.equal((await get(sdkPath,{origin,"sec-fetch-site":"same-origin"})).status,200);
+  });
+});
+
+test("local operator reports a voice check-in as not configured, and passes an upstream limit on with its retry hint", async () => {
+  await withLocal(undefined,async({get,cookie,origin}) => {
+    for(const path of ["/api/operator/status","/api/operator/lab-status"]) {
+      assert.equal((await (await fetch(origin+path,{headers:{cookie}})).json() as {voiceCheckin:string}).voiceCheckin,"not_configured");
+    }
+    const response=await get(sdkPath);
+    assert.equal(response.status,503);
+    assert.match((await response.json() as {error:string}).error,/SARVAM_VOICE_\* variables/);
+  });
+  await withLocal(issuer(()=>new Response("private provider text",{status:429,headers:{"x-retry-after":"7"}})).issue,async({get}) => {
+    const response=await get(sdkPath);
+    assert.equal(response.status,429);
+    assert.equal(response.headers.get("x-retry-after"),"7");
+    assert.deepEqual(await response.json(),{error:"Sarvam is limiting voice sessions for now. Try again later."});
+  });
+  await withLocal(issuer(()=>new Response("private provider text",{status:401})).issue,async({get}) => {
+    const response=await get(sdkPath);
+    assert.equal(response.status,502);
+    assert.equal(response.headers.get("x-retry-after"),null);
+    assert.match((await response.json() as {error:string}).error,/SARVAM_VOICE_API_KEY/);
+  });
+});
+
+test("hosted operator has no voice proxy: it refuses, and lists the check-in as refused", async () => {
+  let touched=0;
+  const handle=createHostedOperator({
+    caps:{total:400,daily:100,visitor:25},
+    store:async commands=>{touched++;return commands.map(()=>0);},
+    provider:()=>{touched++;throw new Error("no provider call");}, labs:()=>{touched++;throw new Error("no lab call");},
+  });
+  const site="https://studio.example";
+  for(const method of ["GET","POST"]) {
+    const response=await handle(new Request(site+"/api/operator/voice",{method,headers:{cookie:"any",[voiceCheckinConsentHeader]:voiceCheckinConsent}}),"voice");
+    assert.equal(response.status,422);
+    assert.match((await response.json() as {error:string}).error,/no known price.*only on the private local operator/);
+  }
+  assert.equal(touched,0);
+  assert.equal(refuseVoiceCheckin().status,422);
+  for(const operation of ["status","lab-status"]) {
+    const status=await handle(new Request(site+"/api/operator/"+operation),operation);
+    assert.equal((await status.json() as {voiceCheckin:string}).voiceCheckin,"refused");
+  }
 });
 
 test("voice transcript helper keeps only the learner's words, collapsed and capped to a saveable stuck report", () => {

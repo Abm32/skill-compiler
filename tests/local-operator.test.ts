@@ -39,7 +39,7 @@ test("local session status never returns a key; authenticated consented draft re
   await withServer(async({base,cookie,calls})=>{
     const denied=await fetch(base+"/api/operator/status");assert.equal(denied.status,403);
     const status=await fetch(base+"/api/operator/status",{headers:{cookie}});
-    assert.deepEqual(await status.json(),{available:true,configured:true,remaining:12});
+    assert.deepEqual(await status.json(),{available:true,configured:true,remaining:12,voiceCheckin:"not_configured"});
     const res=await post(base,cookie,sample);assert.equal(res.status,200);
     const draft=await res.json();assert.equal(draft.schemaVersion,1);assert.equal("review" in draft,false);
     assert.equal(calls(),1);
