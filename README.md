@@ -44,6 +44,24 @@ npm run studio:local
 
 Open the exact loopback URL printed by the operator (default http://127.0.0.1:4173). The Teach view now supports typed transcripts or locally recorded audio and explicit opt-in to Sarvam compilation. The Learn view can request spoken guidance for a reviewed step. The server listens only on loopback, rejects different hosts/origins, requires a local session cookie and consent, limits input bytes and provider calls, and never exposes the key in browser state. The public static demo uses offline practice only. Clearing or replacing a project discards unsent inputs and prevents late responses from replacing it. Cancelling a request locally does not retract data already transmitted to Sarvam. Do not forward the local port, deploy this operator as a public service, or use it for safety-critical instruction.
 
+## Hosted live studio (capped public demo)
+
+`npm run build:live` builds a server deployment in which the same Teach and Learn screens call two bounded endpoints on their own origin, `/api/operator/compile` and `/api/operator/speak`. The Sarvam key stays in the server environment. The default `npm run build` is still the static export, which has no server and makes no provider calls.
+
+Every live request first reserves its largest possible cost against three caps, and is then refunded down to the cost of the Sarvam calls it actually made, priced from the [published pay-as-you-go rates](https://docs.sarvam.ai/api/getting-started/pricing). A request that does not fit a cap is refused before anything is sent. If the budget store cannot be reached, live requests are refused.
+
+| Server variable | Purpose | Default |
+| --- | --- | --- |
+| `SARVAM_API_KEY` | Provider key, server only | none: live requests stay off |
+| `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or the `KV_REST_API_URL` and `KV_REST_API_TOKEN` pair that a Vercel Marketplace Upstash store sets | Budget counters | none: live requests stay off |
+| `LIVE_CREDIT_CAP` | Credits the deployment may spend in total | 400 |
+| `LIVE_DAILY_CREDIT_CAP` | Credits per UTC day | 100 |
+| `LIVE_VISITOR_CREDIT_CAP` | Credits per visitor address per UTC day | 25 |
+
+At those rates, compiling a 30-second recording with 600 characters of quoted steps comes to about 1.6 credits, and one spoken step to at most 1.2. These are estimates from the price list, not a measured bill. The cost of a graph proposal is a flat estimate, and the per-visitor cap relies on the address reported by the hosting proxy. `vercel.json` selects the live build on Vercel. Elsewhere, run `npm run build:live` and `npm run start:live` behind HTTPS. The lifetime counter is the `sc:total` key in the store, in thousandths of a credit.
+
+No live Sarvam call has been made through this path yet. Its tests use synthetic fixtures and a stand-in store.
+
 ## Optional command-line Sarvam operator
 
 Use a local, trusted terminal with `SARVAM_API_KEY` configured as an environment variable. The operator calls Sarvam APIs only when explicitly invoked with `--consent`. Only use a recording or transcript you are authorized to send to Sarvam; cloud data retention depends on your workspace settings. Keep recording and project files outside the public repository. Do not put keys in `NEXT_PUBLIC_*` variables.
@@ -79,4 +97,4 @@ Review the result at `test-results/judging-walkthrough/skill-compiler-walkthroug
 
 ## Limitations
 
-The validator verifies structural and literal-source constraints. Local approvals are not cryptographic signatures or verified identities, and a supporting quote does not establish semantic correctness. No population-level learning claim or physical learner result is made until tested and recorded. The public studio is not an unauthenticated Sarvam API proxy.
+The validator verifies structural and literal-source constraints. Local approvals are not cryptographic signatures or verified identities, and a supporting quote does not establish semantic correctness. No population-level learning claim or physical learner result is made until tested and recorded. The static public studio makes no provider calls. The hosted live studio exposes only the two bounded, budget-capped operations described above.
