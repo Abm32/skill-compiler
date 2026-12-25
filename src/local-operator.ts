@@ -5,6 +5,8 @@ import { extname, resolve, sep } from "node:path";
 import { Buffer } from "node:buffer";
 import { z } from "zod";
 import { OperatorError, maxClipBytes, maxTranscriptChars, type Sarvam } from "./sarvam.ts";
+import type { LabsOperator } from "./labs/operator.ts";
+import { LabError } from "./labs/transport.ts";
 
 export type LocalProvider = Pick<Sarvam,"draft"|"speak">;
 const maxBodyBytes=1_600_000;
@@ -23,7 +25,7 @@ function fail(status:number,message:string):never {throw new RequestError(status
 function secureHeaders(res:ServerResponse) {
   res.setHeader("X-Content-Type-Options","nosniff");
   res.setHeader("Referrer-Policy","no-referrer");
-  res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
   res.setHeader("Permissions-Policy","microphone=(self), camera=(), geolocation=()");
   res.setHeader("Cache-Control","no-store");
 }
@@ -45,7 +47,7 @@ async function readJson(req:IncomingMessage):Promise<unknown> {
   try{return JSON.parse(Buffer.concat(chunks,total).toString("utf8")) as unknown;}
   catch{fail(400,"Invalid JSON.");}
 }
-export function createLocalOperator(options:{origin:string;staticDir:string;provider?:LocalProvider;maxCalls?:number;cooldownMs?:number;now?:()=>number}) {
+export function createLocalOperator(options:{origin:string;staticDir:string;provider?:LocalProvider;labs?:LabsOperator;maxCalls?:number;cooldownMs?:number;now?:()=>number}) {
   const expected=new URL(options.origin);
   if(expected.protocol!=="http:"||expected.hostname!=="127.0.0.1"||!expected.port||expected.pathname!=="/"||expected.username||expected.password||expected.search||expected.hash)throw new Error("Local operator origin must be explicit loopback HTTP.");
   const token=randomBytes(32).toString("base64url");
@@ -66,14 +68,22 @@ export function createLocalOperator(options:{origin:string;staticDir:string;prov
         if(!sessionMatches(req.headers.cookie,token))fail(403,"Open the local studio first.");
         sendJson(res,200,{available:true,configured:!!options.provider,remaining:Math.max(0,maxCalls-calls)});return;
       }
+      if(req.method==="GET"&&url.pathname==="/api/operator/lab-status") {
+        if(!sessionMatches(req.headers.cookie,token))fail(403,"Open the local studio first.");
+        sendJson(res,200,{available:true,configured:!!options.labs,remaining:Math.max(0,maxCalls-calls)});return;
+      }
       if(url.pathname.startsWith("/api/")) {
-        if(req.method!=="POST"||!["/api/operator/compile","/api/operator/speak"].includes(url.pathname))fail(404,"Unknown local operation.");
+        if(req.method!=="POST"||!["/api/operator/compile","/api/operator/speak","/api/operator/lab"].includes(url.pathname))fail(404,"Unknown local operation.");
         if(req.headers.origin!==expected.origin||!sessionMatches(req.headers.cookie,token))fail(403,"Local session or origin check failed.");
-        if(!options.provider)fail(503,"Configure SARVAM_API_KEY on the local operator and restart it.");
+        const lab=url.pathname.endsWith("/lab");
+        if(lab?!options.labs:!options.provider)fail(503,"Configure SARVAM_API_KEY on the local operator and restart it.");
         const body=await readJson(req);
         let operation:()=>Promise<unknown>;
         const compile=url.pathname.endsWith("/compile");
-        if(compile) {
+        if(lab) {
+          if(!body||typeof body!=="object"||(body as {consent?:unknown}).consent!==true)fail(400,"Explicit lab consent is required.");
+          operation=()=>options.labs!(body);
+        } else if(compile) {
           const parsed=compileBody.safeParse(body);if(!parsed.success)fail(400,"Consent and a bounded source are required.");
           const data=parsed.data;
           const source:{transcript:string}|{clip:Uint8Array}="transcript" in data?{transcript:data.transcript}:{clip:new Uint8Array(Buffer.from(data.wavBase64,"base64"))};
@@ -87,7 +97,7 @@ export function createLocalOperator(options:{origin:string;staticDir:string;prov
         busy=true;calls++;last=now();
         try {
           const result=await operation();
-          if(compile){sendJson(res,200,result);}
+          if(compile||lab){sendJson(res,200,result);}
           else {
             if(!Buffer.isBuffer(result))fail(502,"Unexpected speech response.");
             res.statusCode=200;res.setHeader("Content-Type","audio/wav");res.end(result);
@@ -99,20 +109,20 @@ export function createLocalOperator(options:{origin:string;staticDir:string;prov
       const path=decodeURIComponent(url.pathname);
       if(path.includes("\\")||path.includes("\0"))fail(400,"Invalid path.");
       const staticRoot=await realpath(options.staticDir);
-      const requested=resolve(staticRoot,"."+ (path==="/"?"/index.html":path));
+      const requested=resolve(staticRoot,"."+ (path==="/"?"/index.html":path==="/labs"||path==="/labs/"?"/labs.html":path));
       if(!requested.startsWith(staticRoot+sep))fail(404,"Not found.");
       let file:string;
       try{file=await realpath(requested);}catch{fail(404,"Not found.");}
       if(!file.startsWith(staticRoot+sep)||!mediaTypes[extname(file)])fail(404,"Not found.");
       const info=await stat(file);if(!info.isFile()||info.size>40_000_000)fail(404,"Not found.");
-      if(path==="/"||path==="/index.html")res.setHeader("Set-Cookie",cookieName+"="+token+"; Path=/; HttpOnly; SameSite=Strict");
+      if(path==="/"||path==="/index.html"||path==="/labs"||path==="/labs/"||path==="/labs.html")res.setHeader("Set-Cookie",cookieName+"="+token+"; Path=/; HttpOnly; SameSite=Strict");
       res.statusCode=200;res.setHeader("Content-Type",mediaTypes[extname(file)]!);
       if(req.method==="HEAD"){res.end();return;}
       res.end(await readFile(file));
     } catch(e) {
       if(res.headersSent){res.end();return;}
       if(e instanceof RequestError)sendJson(res,e.status,{error:e.message});
-      else if(e instanceof OperatorError)sendJson(res,422,{error:e.message});
+      else if(e instanceof OperatorError||e instanceof LabError)sendJson(res,422,{error:e.message});
       else sendJson(res,500,{error:"Local operator request failed."});
     }
   };
