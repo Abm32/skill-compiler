@@ -12,11 +12,11 @@ const jsonType="application/json; charset=utf-8";
 const cookieName="skill_local_session";
 const mediaTypes:Record<string,string>={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":jsonType,".txt":"text/plain; charset=utf-8",".woff":"font/woff",".woff2":"font/woff2",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon",".jpg":"image/jpeg",".webp":"image/webp"};
 const sourceFields={consent:z.literal(true),sourceLanguage:z.string().max(16),targetLanguage:z.string().max(16)};
-const compileBody=z.union([
+export const compileBody=z.union([
   z.strictObject({...sourceFields,transcript:z.string().trim().min(1).max(maxTranscriptChars)}),
   z.strictObject({...sourceFields,wavBase64:z.string().min(4).max(Math.ceil(maxClipBytes/3)*4).regex(/^[A-Za-z0-9+/]+={0,2}$/u)}),
 ]);
-const speakBody=z.strictObject({consent:z.literal(true),release:z.unknown(),nodeId:z.string().min(1).max(64)});
+export const speakBody=z.strictObject({consent:z.literal(true),release:z.unknown(),nodeId:z.string().min(1).max(64)});
 
 class RequestError extends Error {constructor(readonly status:number,message:string){super(message);}}
 function fail(status:number,message:string):never {throw new RequestError(status,message);}
