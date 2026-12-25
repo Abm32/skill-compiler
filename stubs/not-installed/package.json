@@ -1,0 +1,6 @@
+{
+  "name": "not-installed",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Empty stand-in. @sarvam/voice-agents-sdk declares node, ts-node, speaker and node-record-lpcm16, which its browser entry never loads. The overrides in the root package.json point those four names here, so none of them is downloaded or built."
+}

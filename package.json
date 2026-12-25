@@ -31,8 +31,18 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "node": "file:stubs/not-installed",
+    "node-record-lpcm16": "file:stubs/not-installed",
     "oxlint": "^1.0.0",
+    "speaker": "file:stubs/not-installed",
+    "ts-node": "file:stubs/not-installed",
     "tsx": "^4.0.0",
     "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "node": "$node",
+    "node-record-lpcm16": "$node-record-lpcm16",
+    "speaker": "$speaker",
+    "ts-node": "$ts-node"
   }
 }
