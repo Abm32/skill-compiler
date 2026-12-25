@@ -8,6 +8,8 @@ test("public Skill Labs is navigable and does not invoke any cloud API",async({p
   });
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
+  // The Skill Labs link now lives behind the header menu.
+  await page.getByRole("button",{name:"Menu"}).click();
   await page.getByRole("link",{name:"Skill Labs"}).click();
   await expect(page.getByRole("heading",{name:"Better questions. Better lessons."})).toBeVisible();
   await expect(page.getByText("Offline preview",{exact:true})).toBeVisible();

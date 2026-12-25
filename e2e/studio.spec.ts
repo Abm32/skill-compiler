@@ -46,8 +46,12 @@ test("repair a missing cue, release, report, and publish a revised lesson", asyn
 test("mobile viewport and local reset", async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
+  // On a phone the step details are a bottom sheet that opens when a step is chosen.
+  await page.getByTestId("node-tuck").click();
   await expect(page.getByRole("heading",{name:"Source transcript"})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  // Project actions now live behind the header menu.
+  await page.getByRole("button",{name:"Menu"}).click();
   await page.getByRole("button",{name:"Clear project"}).click();
   await page.getByRole("button",{name:"Confirm reset"}).click();
   await expect(page.getByRole("status")).toHaveText("Local project cleared.");
@@ -88,6 +92,8 @@ test("clearing the studio also discards unsubmitted transcript and consent",asyn
   const consent=page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.");
   await input.fill("Private synthetic draft that must be discarded.");
   await consent.check();
+  // Project actions now live behind the header menu.
+  await page.getByRole("button",{name:"Menu"}).click();
   await page.getByRole("button",{name:"Clear project"}).click();
   await page.getByRole("button",{name:"Confirm reset"}).click();
   await expect(input).toHaveValue("");
@@ -123,6 +129,7 @@ for(const exit of ["reset","navigate","cancel"] as const) test(`a pending compil
     await ready;
     await expect(page.getByTestId("live-transcript")).toBeDisabled();
     if(exit==="reset"){
+      await page.getByRole("button",{name:"Menu"}).click();
       await page.getByRole("button",{name:"Clear project"}).click();
       await page.getByRole("button",{name:"Confirm reset"}).click();
       await expect(page.getByTestId("live-transcript")).toHaveValue("");
