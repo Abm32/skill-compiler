@@ -19,10 +19,12 @@ const mediaTypes:Record<string,string>={".html":"text/html; charset=utf-8",".js"
 
 class RequestError extends Error {constructor(readonly status:number,message:string){super(message);}}
 function fail(status:number,message:string):never {throw new RequestError(status,message);}
-function secureHeaders(res:ServerResponse) {
+// With a voice check-in configured, pages may also open the signed wss: address on a sarvam.ai
+// subdomain (the only kind the operator hands out) and load the voice SDK's audio worklet from a blob: URL.
+function secureHeaders(res:ServerResponse,voice:boolean) {
   res.setHeader("X-Content-Type-Options","nosniff");
   res.setHeader("Referrer-Policy","no-referrer");
-  res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'"+(voice?" blob:":"")+"; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'"+(voice?" wss://*.sarvam.ai":"")+"; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
   res.setHeader("Permissions-Policy","microphone=(self), camera=(), geolocation=()");
   res.setHeader("Cache-Control","no-store");
 }
@@ -55,7 +57,7 @@ export function createLocalOperator(options:{origin:string;staticDir:string;prov
   let calls=0,busy=false,last=Number.NEGATIVE_INFINITY;
   const voiceCheckin=options.voice?"available":"not_configured";
   return async function handler(req:IncomingMessage,res:ServerResponse):Promise<void> {
-    secureHeaders(res);
+    secureHeaders(res,!!options.voice);
     try {
       if(req.headers.host!==expected.host)fail(403,"Invalid local host.");
       const address=req.socket.remoteAddress;

@@ -204,6 +204,17 @@ test("local operator reports a voice check-in as not configured, and passes an u
   });
 });
 
+test("local studio pages may reach a voice session only when a check-in is configured", async () => {
+  const policy=async(local:Local)=>(await fetch(local.origin+"/")).headers.get("content-security-policy")!;
+  await withLocal(undefined,async local => {
+    assert.match(await policy(local),/script-src 'self' 'unsafe-inline'; .*connect-src 'self'; /);
+    assert.doesNotMatch(await policy(local),/sarvam/);
+  });
+  await withLocal(issuer().issue,async local => {
+    assert.match(await policy(local),/script-src 'self' 'unsafe-inline' blob:; .*connect-src 'self' wss:\/\/\*\.sarvam\.ai; frame-ancestors 'none'/);
+  });
+});
+
 test("hosted operator has no voice proxy: it refuses, and lists the check-in as refused", async () => {
   let touched=0;
   const handle=createHostedOperator({
