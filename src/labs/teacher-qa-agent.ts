@@ -16,6 +16,14 @@ const conversation = z.object({id:providerId});
 const started = z.object({responseId:providerId});
 const turnStatus = z.object({status:z.string().max(40)});
 const turn = z.object({output:z.array(z.object({parts:z.array(z.object({type:z.string(),text:z.unknown().optional()}))}))});
+// The only part of an error body that is read: error.details[0].reason, when it is one of these.
+const refusals = {
+  AGENT_NOT_DEPLOYED:"The reviewer agent has no live version, so Sarvam refused the request. Deploy the agent in its workspace, then try again.",
+  END_USER_REQUIRED:"The reviewer agent needs an end user, which Review draft does not send, so Sarvam refused the request.",
+  RESPONSE_STARTING:"Sarvam is still starting an earlier turn for this review. Try again in a moment.",
+  AGENT_VERSION_PINNED:"The reviewer session is pinned to another agent version, so Sarvam refused the request.",
+} as const;
+const refusal = z.object({error:z.object({details:z.tuple([z.object({reason:z.enum(Object.keys(refusals) as [keyof typeof refusals])})],z.unknown())})});
 const ended:Record<string,string> = {
   requires_action:"The Teacher QA agent asked for a tool result or an approval. Review draft only reads a text reply, so the turn was stopped.",
   failed:"The Teacher QA agent's turn failed. The draft has not changed.",
@@ -52,7 +60,9 @@ export function createTeacherQaAgent(key:string, agentId:string, options:Teacher
         redirect:"error", credentials:"omit", signal:signal?AbortSignal.any([signal,limit]):limit,
       });
       if(!response.ok) {
-        await response.body?.cancel();
+        const known=refusal.safeParse(await readBoundedJson(response,4_000).catch(()=>undefined));
+        await response.body?.cancel().catch(()=>undefined);
+        if(known.success)throw new LabError(refusals[known.data.error.details[0].reason]);
         throw new LabError("Sarvam returned HTTP "+response.status+"."+(response.status===409
           ? " Check that the Teacher QA agent is deployed and has no other turn running." : ""));
       }

@@ -104,7 +104,7 @@ test("teacher QA result names its draft revision, and goes stale as soon as the 
 
 type Sent = {method:string; path:string; body?:unknown; headers:Headers};
 /** Stand-in for the Managed Agents API. `status` answers each poll; `fail` answers one route with an HTTP error. */
-function agentApi(script:{status?:(poll:number)=>string; output?:unknown; conversationId?:string; fail?:[RegExp,number]; hang?:AbortController}={}) {
+function agentApi(script:{status?:(poll:number)=>string; output?:unknown; conversationId?:string; fail?:[RegExp,number,unknown?]; hang?:AbortController}={}) {
   const sent:Sent[]=[];
   let polls=0;
   const send=(async (url,init) => {
@@ -115,7 +115,7 @@ function agentApi(script:{status?:(poll:number)=>string; output?:unknown; conver
     assert.ok(init?.signal instanceof AbortSignal);
     const path=target.pathname;
     sent.push({method:init?.method??"GET",path,body:typeof init?.body==="string"?JSON.parse(init.body) as unknown:undefined,headers:new Headers(init?.headers)});
-    if(script.fail?.[0].test(path))return new Response("private provider text",{status:script.fail[1]});
+    if(script.fail?.[0].test(path))return script.fail[2]===undefined?new Response("private provider text",{status:script.fail[1]}):Response.json(script.fail[2],{status:script.fail[1]});
     if(path==="/v1/conversations")return Response.json({id:script.conversationId??"conv-1"});
     if(path==="/v1/responses")return Response.json({responseId:"resp-1"},{status:202});
     if(path.endsWith("/stop"))return Response.json({});
@@ -162,6 +162,22 @@ test("teacher QA agent: a provider HTTP error is reported by status only, and a 
   const broken=agentApi({fail:[/\/status$/,500]});
   await assert.rejects(broken.agent("m"),(error:Error)=>error instanceof LabError&&error.message==="Sarvam returned HTTP 500.");
   assert.equal(broken.routes().at(-1),stop);
+});
+
+test("teacher QA agent: a known refusal reason becomes a specific message, and nothing else in the body is echoed", async () => {
+  const refusal=(details:unknown)=>({error:{code:"CHAT_CONFLICT",message:"Agent is not deployed",statusCode:409,details}});
+  const messageFor=(body:unknown,route=/^\/v1\/conversations$/)=>agentApi({fail:[route,409,body]}).agent("m").then(()=>"",(error:Error)=>{assert.ok(error instanceof LabError);return error.message;});
+  const undeployed=await messageFor(refusal([{reason:"AGENT_NOT_DEPLOYED",agentId:"agent-test"}]));
+  assert.match(undeployed,/^The reviewer agent has no live version, so Sarvam refused the request\./);
+  assert.doesNotMatch(undeployed,/agent-test|CHAT_CONFLICT|Agent is not deployed|409/);
+  assert.match(await messageFor(refusal([{reason:"END_USER_REQUIRED"}])),/needs an end user/);
+  assert.match(await messageFor(refusal([{reason:"RESPONSE_STARTING"}]),/^\/v1\/responses$/),/still starting/);
+  assert.match(await messageFor(refusal([{reason:"AGENT_VERSION_PINNED"}]),/^\/v1\/responses$/),/pinned to another agent version/);
+  // Anything else falls back to the status alone: an unlisted reason, a reason in another place, or an over-size body.
+  for(const body of [refusal([{reason:"SOMETHING_NEW"}]),refusal([{},{reason:"AGENT_NOT_DEPLOYED"}]),refusal([]),{reason:"AGENT_NOT_DEPLOYED"},
+    refusal([{reason:"AGENT_NOT_DEPLOYED",padding:"x".repeat(5_000)}])]) {
+    assert.match(await messageFor(body),/^Sarvam returned HTTP 409\. Check that the Teacher QA agent is deployed/);
+  }
 });
 
 test("teacher QA agent: only a completed turn is read; a turn waiting for an action is stopped", async () => {
