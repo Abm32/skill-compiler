@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { TeacherQaAvailability } from "../../src/labs/teacher-qa";
 export type LocalStatus={available:boolean;configured:boolean;remaining:number;hosted?:boolean;compiles?:number};
 // The static export only ever calls the loopback operator. A live server build may call its own origin.
 export const reachable=()=>process.env.SKILL_COMPILER_LIVE==="1"||(location.hostname==="127.0.0.1"&&location.protocol==="http:");
@@ -17,7 +18,17 @@ export function useLocalOperator(){
   useEffect(()=>{void refresh();},[]);
   return {status,refresh};
 }
-export async function localRequest(kind:"compile"|"speak",body:unknown,signal?:AbortSignal):Promise<Response>{
+export type LabStatus={configured:boolean;remaining:number;hosted?:boolean;teacherQa?:TeacherQaAvailability};
+/** What the operator says its labs can do. Undefined when there is no operator to ask, or it does not answer. */
+export async function labStatus():Promise<LabStatus|undefined>{
+  if(!reachable())return;
+  try{
+    const res=await fetch("/api/operator/lab-status",{credentials:"same-origin",cache:"no-store"});
+    const data=await res.json() as LabStatus;
+    return res.ok&&typeof data.configured==="boolean"&&Number.isInteger(data.remaining)?data:undefined;
+  }catch{return;}
+}
+export async function localRequest(kind:"compile"|"speak"|"lab",body:unknown,signal?:AbortSignal):Promise<Response>{
   if(!reachable())throw new Error("Live requests are available only from the private local operator or a hosted live studio.");
   const res=await fetch("/api/operator/"+kind,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(body),redirect:"error",signal});
   if(!res.ok){
