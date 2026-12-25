@@ -3,7 +3,8 @@ import { useState, type FormEvent } from "react";
 import type { Graph, validateGraph } from "../../src/graph";
 import { releaseIssues, type Project } from "../../src/project";
 import { exampleCorrectionFor } from "../../src/fixture";
-import { Arrow, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
+import { Agent, type OrbState } from "./Agent";
+import { Arrow, Icon, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
 import type { Step } from "./common";
 
 type Props = {
@@ -18,8 +19,8 @@ type Props = {
   onLearn: (version: number) => void;
 };
 
-function CueEditor({ graph, node, onSave }: {
-  graph: Graph; node: Step; onSave: Props["onSaveCue"];
+function CueEditor({ graph, node, needed, onSave }: {
+  graph: Graph; node: Step; needed: boolean; onSave: Props["onSaveCue"];
 }) {
   const [source, setSource] = useState(node.cueAnchor?.quote ?? "");
   const [target, setTarget] = useState(node.cue ?? "");
@@ -31,13 +32,13 @@ function CueEditor({ graph, node, onSave }: {
     onSave(node.id, source, target);
   }
   return (
-    <form className="edit-section" onSubmit={submit}>
-      <h3>Teacher clarification</h3>
+    <form className={needed ? "edit-section cue-form needs" : "edit-section cue-form"} onSubmit={submit}>
+      <div className="edit-head"><h3>Teacher clarification</h3>
+        {canUseExample && <button type="button" className="text-button" data-testid="use-example" onClick={() => {
+          setSource(example.sourceCue);
+          setTarget(example.learnerCue);
+        }}>Use example cue</button>}</div>
       <p className="field-note">What can the learner see or feel when this step is right? Save the teacher’s exact words as a new source anchor.</p>
-      {canUseExample && <button type="button" className="text-button" data-testid="use-example" onClick={() => {
-        setSource(example.sourceCue);
-        setTarget(example.learnerCue);
-      }}>Use example cue</button>}
       <label className="field">Teacher’s source cue <span className="field-language">{languageName(graph.sourceLanguage)}</span>
         <textarea data-testid="source-cue" lang={htmlLanguageTag(graph.sourceLanguage)} value={source} rows={2}
           onChange={(event) => setSource(event.target.value)} required />
@@ -46,7 +47,7 @@ function CueEditor({ graph, node, onSave }: {
         <textarea data-testid="learner-cue" lang={htmlLanguageTag(graph.targetLanguage)} value={target} rows={2}
           onChange={(event) => setTarget(event.target.value)} required />
       </label>
-      <button type="submit" data-testid="save-cue" className="btn primary"
+      <button type="submit" data-testid="save-cue" className={needed || changed ? "btn primary" : "btn secondary"}
         disabled={!source.trim() || !target.trim() || !changed}>Save cue and anchor</button>
     </form>
   );
@@ -107,15 +108,18 @@ function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "pro
   const structuralBlockers = issues.some(issue => !["SOURCE_REVIEW_REQUIRED", "TRANSLATION_REVIEW_REQUIRED", "ALREADY_RELEASED"].includes(issue.code));
   const latest = project.releases[project.releases.length - 1];
   const version = (latest?.version ?? 0) + 1;
+  const released = issues.some(issue => issue.code === "ALREADY_RELEASED");
+  // Only the next thing to do is dressed as the primary action.
+  const next = (kind: "source" | "translation") => !structuralBlockers && !project.review[kind] && (kind === "source" || !!project.review.source);
   return (
-    <section className="panel review-panel" aria-labelledby="review-heading">
-      <header className="panel-head"><div><p className="eyebrow">Human review</p><h2 id="review-heading">Release checks</h2></div></header>
+    <section className={issues.length ? "panel review-panel" : "panel review-panel ready"} aria-labelledby="review-heading">
+      <header className="panel-head"><div><p className="eyebrow">Human review</p><h2 id="review-heading">{issues.length ? "Release checks" : "Ready to release"}</h2></div></header>
       <p className="field-note">Review the exact source and translated steps, including quantities, direction, negation and branch conditions. Each decision applies to this draft revision.</p>
       <EvidenceComparison graph={project.draft} />
       <div className="review-actions">
-        <div><p><span className={"review-marker "+(project.review.source?"review-done":"")}>{project.review.source?"✓":"1"}</span> Teacher’s source</p><button type="button" data-testid="review-source" className="btn secondary"
+        <div><p><span className={"review-marker "+(project.review.source?"review-done":"")}>{project.review.source?<Icon name="check"/>:"1"}</span> Teacher’s source</p><button type="button" data-testid="review-source" className={next("source") ? "btn primary" : "btn secondary"}
           disabled={structuralBlockers || !!project.review.source} onClick={() => onReview("source")}>{project.review.source ? "Source verified" : "Verify source"}</button></div>
-        <div><p><span className={"review-marker "+(project.review.translation?"review-done":"")}>{project.review.translation?"✓":"2"}</span> Learner translation</p><button type="button" data-testid="review-translation" className="btn secondary"
+        <div><p><span className={"review-marker "+(project.review.translation?"review-done":"")}>{project.review.translation?<Icon name="check"/>:"2"}</span> Learner translation</p><button type="button" data-testid="review-translation" className={next("translation") ? "btn primary" : "btn secondary"}
           disabled={structuralBlockers || !!project.review.translation} onClick={() => onReview("translation")}>{project.review.translation ? "Translation verified" : "Verify translation"}</button></div>
       </div>
       <div className="publish-box">
@@ -125,7 +129,7 @@ function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "pro
         </ul>}
         <button type="button" data-testid="publish" className="btn primary" disabled={issues.length > 0}
           onClick={onPublish}>Publish v{version} <Arrow /></button>
-        {latest && <button type="button" className="text-button" onClick={() => onLearn(latest.version)}>Open v{latest.version} in Learn <Arrow /></button>}
+        {latest && <button type="button" className={released ? "btn primary" : "text-button"} onClick={() => onLearn(latest.version)}>Open v{latest.version} in Learn <Arrow /></button>}
       </div>
     </section>
   );
@@ -134,16 +138,51 @@ function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "pro
 export default function Debug({ project, selected, issues, onSelect, onSaveCue, onSaveTranslation, onReview, onPublish, onLearn }: Props) {
   const graph = project.draft;
   const segment = graph.segments.find((item) => item.id === selected?.anchor?.segmentId);
-  return (
-    <div className="workspace-grid debug-grid">
+  const blockers = releaseIssues(project);
+  const blocked = (code: string) => blockers.some(issue => issue.code === code);
+  const latest = project.releases.at(-1);
+  const first = issues[0];
+  const report = latest && project.reports.findLast(item => item.version === latest.version);
+  // One problem at a time, in the order the release gate will ask for them.
+  let state: OrbState = "idle";
+  let line: string;
+  if (first) line = first.code === "missing_cue" && first.nodeId
+    ? `The ${stepName(first.nodeId).toLowerCase()} step has no visible cue. What should the learner see?`
+    : `${first.message} Fix this before release.`;
+  else if (blocked("ALREADY_RELEASED")) {
+    state = "done";
+    line = report ? `A learner got stuck on ${stepName(report.nodeId).toLowerCase()} in v${report.version}. Read the question, then sharpen the cue.`
+      : `v${latest!.version} is released. Open it in Learn, or edit a step to start the next one.`;
+  }
+  else if (blocked("SOURCE_REVIEW_REQUIRED")) line = "Every step has something to look for. Read the teacher’s words, then verify the source.";
+  else if (blocked("TRANSLATION_REVIEW_REQUIRED")) line = "Source verified. Now read the learner wording, then verify the translation.";
+  else line = `Both languages are reviewed. Release v${(latest?.version ?? 0) + 1} when you are ready.`;
+  const gate = [
+    { label: "Cues", done: !issues.length },
+    { label: "Source", done: !blocked("SOURCE_REVIEW_REQUIRED") },
+    { label: "Translation", done: !blocked("TRANSLATION_REVIEW_REQUIRED") },
+    { label: "Release", done: blocked("ALREADY_RELEASED") },
+  ];
+  const current = gate.findIndex(item => !item.done);
+  return <>
+    <Agent state={state} line={line}>
+      <ol className="gate" aria-label="Release gate">
+        {gate.map((item, index) => <li key={item.label} className={item.done ? "done" : index === current ? "current" : ""}>
+          <span className="gate-mark">{item.done ? <Icon name="check" /> : index + 1}</span>{item.label}
+          <span className="sr-only">{item.done ? ", done" : index === current ? ", next" : ""}</span>
+        </li>)}
+      </ol>
+      {first?.nodeId && first.nodeId !== selected?.id && <button type="button" className="btn secondary" onClick={() => onSelect(first.nodeId!)}>Show the {stepName(first.nodeId).toLowerCase()} step <Arrow /></button>}
+    </Agent>
+    <div className="surface debug-surface">
       <div className="panel-stack">
-        <section className="panel" aria-labelledby="editor-heading">
-          <header className="panel-head"><div><p className="eyebrow">Draft editor</p><h2 id="editor-heading">Inspect a step</h2></div></header>
+        <section className="panel editor-panel" aria-labelledby="editor-heading">
+          <header className="panel-head"><div><p className="eyebrow">Draft editor</p><h2 id="editor-heading">Inspect a step</h2></div>
           <label className="field step-picker">Step to edit
             <select value={selected?.id ?? ""} data-testid="edit-node" onChange={(event) => onSelect(event.target.value)}>
               {graph.nodes.map((node, index) => <option key={`${node.id}-${index}`} value={node.id}>{stepName(node.id)} · {node.kind}</option>)}
             </select>
-          </label>
+          </label></header>
           {selected && <>
             <div className="step-evidence">
               <div className="evidence-language original-evidence"><span className="eyebrow">{languageName(graph.sourceLanguage)} · source anchor {selected.anchor?.segmentId && <>· <code>{selected.anchor.segmentId}</code></>}</span>
@@ -153,11 +192,12 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
               <div className="evidence-language learner-evidence"><span className="eyebrow">{languageName(graph.targetLanguage)} · learner instruction</span>
               <p lang={htmlLanguageTag(graph.targetLanguage)}>{selected.translation || "Translation needed"}</p></div>
             </div>
-            <CueEditor key={JSON.stringify([selected.id, selected.cueAnchor, selected.cue])} graph={graph} node={selected} onSave={onSaveCue} />
+            <CueEditor key={JSON.stringify([selected.id, selected.cueAnchor, selected.cue])} graph={graph} node={selected}
+              needed={issues.some(issue => issue.nodeId === selected.id && issue.code === "missing_cue")} onSave={onSaveCue} />
             <TranslationEditor key={JSON.stringify([selected.id, selected.translation])} node={selected} language={graph.targetLanguage} onSave={onSaveTranslation} />
           </>}
         </section>
-        {project.reports.length > 0 && <section className="panel" aria-labelledby="reports-heading">
+        {project.reports.length > 0 && <section className="panel quiet" aria-labelledby="reports-heading">
           <header className="panel-head"><div><p className="eyebrow">Learner feedback</p><h2 id="reports-heading">Stuck reports</h2></div></header>
           <ul className="reports">{project.reports.map((report, index) => {
             const exists = graph.nodes.some((node) => node.id === report.nodeId);
@@ -170,7 +210,8 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
         </section>}
       </div>
       <aside className="panel-stack" aria-label="Diagnostics and release checks">
-        <section className={`panel diagnostics ${issues.length ? "has-issues" : "checks-clear"}`} aria-labelledby="diagnostics-heading">
+        <ReviewPanel project={project} onReview={onReview} onPublish={onPublish} onLearn={onLearn} />
+        <section className={`panel quiet diagnostics ${issues.length ? "has-issues" : "checks-clear"}`} aria-labelledby="diagnostics-heading">
           <header className="panel-head"><div><p className="eyebrow">Graph validator</p><h2 id="diagnostics-heading">Diagnostics</h2></div>
             <span className="count-chip" data-testid="issue-count">{issues.length}</span></header>
           {issues.length ? <ul className="issue-list">{issues.map((issue, index) => <li key={index}>
@@ -181,8 +222,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
               onClick={() => onSelect(issue.nodeId!)}>Inspect step <Arrow /></button>}
           </li>)}</ul> : <p className="no-issues">All structural checks pass.</p>}
         </section>
-        <ReviewPanel project={project} onReview={onReview} onPublish={onPublish} onLearn={onLearn} />
       </aside>
     </div>
-  );
+  </>;
 }

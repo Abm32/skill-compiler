@@ -1,15 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import Teach from "./components/Teach";
 import Debug from "./components/Debug";
 import Learn from "./components/Learn";
-import { Arrow, downloadText, languageName, type Mode } from "./components/common";
+import { Header, Toast } from "./components/Shell";
+import { Arrow, Icon, downloadText, languageName, morph, type Mode } from "./components/common";
 import { diffGraphs, validateGraph } from "../src/graph";
 import { htmlLanguageTag, isStudioLanguage, studioLanguages, type StudioLanguage } from "../src/languages";
 import {createProject,editCue,editTranslation,exportDraft,exportRelease,importDraft,publish,reportStuck,restoreProject,reviewDraft,type Project} from "../src/project";
 
 const key="skill-compiler:studio:v1";
+const stages:{stage:Mode;detail:string}[]=[
+  {stage:"Teach",detail:"Capture and map the source"},
+  {stage:"Debug",detail:"Repair and review the draft"},
+  {stage:"Learn",detail:"Follow a reviewed release"},
+];
 
 export default function Home() {
   const [project,setProject]=useState<Project>(()=>createProject());
@@ -51,7 +57,8 @@ export default function Home() {
     catch(e){setNotice(e instanceof Error?e.message:"Unable to make this change.");return false;}
   }
   function invalidateStudio(){setStudioEpoch(++epoch.current);}
-  function navigate(stage:Mode){if(stage!==mode){invalidateStudio();setMode(stage);}}
+  // Work for the stage being left is invalidated at once; only the visible change waits for the view transition.
+  function navigate(stage:Mode){if(stage!==mode){invalidateStudio();morph(()=>setMode(stage));}}
   function replaceStudio(p:Project,selectedId:string,message:string){
     invalidateStudio();setProject(p);setVersion(0);setSelected(selectedId);setMode("Teach");setNotice(message);setConfirmReset(false);setConfirmPractice(false);
   }
@@ -75,50 +82,54 @@ export default function Home() {
     } catch(e){if(importEpoch===epoch.current)setNotice(e instanceof Error?e.message:"Invalid import.");}
   }
   return <main className="studio">
-    <header className="masthead">
-      <div className="brand-lockup">
-        <span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M8 8h16M8 8v16M24 8v16M8 24h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><circle cx="8" cy="8" r="3.7" fill="currentColor"/><circle cx="24" cy="8" r="3.7" fill="currentColor"/><circle cx="8" cy="24" r="3.7" fill="currentColor"/><circle cx="24" cy="24" r="3.7" fill="currentColor"/></svg></span>
-        <div><p className="wordmark">Skill Compiler<span>.</span></p><p className="brand-description">Knowledge, made teachable.</p></div>
-      </div>
-      <div className="header-meta"><span className="workspace-badge"><i/> Local workspace</span><a href="./labs.html" className="header-link">Skill Labs <Arrow/></a><a href="https://github.com/Abm32/skill-compiler" className="header-link">GitHub <Arrow/></a></div>
-    </header>
-    <section className="lesson-header" aria-label="Current lesson">
+    <Header chip="Local workspace" onMenuClose={()=>{setConfirmReset(false);setConfirmPractice(false);}}
+      nav={<nav className="stage-nav" aria-label="Studio stages" style={{"--i":stages.findIndex(s=>s.stage===mode)} as CSSProperties}>
+        <span className="stage-thumb" aria-hidden="true"/>
+        {stages.map(({stage,detail},i)=><button key={stage} type="button" title={detail} aria-label={`0${i+1} ${stage}`} aria-current={mode===stage?"page":undefined} onClick={()=>{navigate(stage);if(stage==="Learn"&&!version)setVersion(latest?.version??0);}} className={mode===stage?"active":""}>
+          <span className="stage-index">0{i+1}</span>{stage}
+        </button>)}
+      </nav>}
+      menu={close=><>
+        <div className="menu-group">
+          <p className="menu-label">This lesson</p>
+          <label className="menu-item file-button"><Icon name="import"/>Import JSON<input type="file" accept=".json,application/json" onChange={e=>{close();void loadFile(e);}}/></label>
+          <button type="button" className="menu-item" onClick={()=>{downloadText(exportDraft(project),"skill-draft.json");close();}}><Icon name="export"/>Export draft</button>
+          <button type="button" className="menu-item" aria-expanded={confirmReset} onClick={()=>{setConfirmReset(!confirmReset);setConfirmPractice(false);}}><Icon name="reset"/>Clear project</button>
+          {confirmReset&&<div className="confirm" role="alert"><p>Discard local history, unsent input and recordings, and restore the synthetic sample? </p><div className="button-row"><button type="button" className="btn danger" onClick={()=>{replaceStudio(createProject(),"tuck","Local project cleared.");close();}}>Confirm reset</button><button type="button" className="btn secondary" onClick={()=>setConfirmReset(false)}>Cancel</button></div></div>}
+        </div>
+        <div className="menu-group practice-switcher">
+          <label className="menu-label" htmlFor="practice-language">New synthetic practice</label>
+          <div className="practice-row">
+            <select id="practice-language" value={practiceLanguage} onChange={e=>{if(isStudioLanguage(e.target.value)){setPracticeLanguage(e.target.value);setConfirmPractice(false);}}}>
+              {studioLanguages.map(({code,name,native})=><option key={code} value={code}>{name}{native!==name?" · "+native:""}</option>)}
+            </select>
+            <button type="button" className="btn secondary" onClick={()=>{setConfirmPractice(true);setConfirmReset(false);}}>Load sample</button>
+          </div>
+          {confirmPractice&&<div className="confirm" role="alert"><p>Replace this local project, including releases, unsent input and recordings, with a new {languageName(practiceLanguage)} synthetic practice sample? Export your current work first if needed. Sample translations are not independently language-reviewed. </p><div className="button-row"><button type="button" className="btn primary" onClick={()=>{replaceStudio(createProject(practiceLanguage),"tuck","Synthetic practice loaded. The learner translation needs local review.");close();}}>Confirm new sample</button><button type="button" className="btn secondary" onClick={()=>setConfirmPractice(false)}>Cancel</button></div></div>}
+        </div>
+        <div className="menu-group">
+          <a href="./labs.html" className="menu-item"><Icon name="labs"/>Skill Labs<Arrow/></a>
+          <a href="https://github.com/Abm32/skill-compiler" className="menu-item"><Icon name="link"/>GitHub<Arrow/></a>
+        </div>
+      </>}/>
+    <section className="lesson-bar" aria-label="Current lesson">
       <div className="lesson-identity">
-        <p className="lesson-breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span> Lesson studio</p>
+        <p className="lesson-breadcrumb"><span>Lesson</span><span className="language-pair">{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</span></p>
         <h1 lang={htmlLanguageTag(project.draft.targetLanguage)}>{project.draft.title||"Untitled lesson"}</h1>
         <p className="lesson-description">Compile human expertise. Capture the source, repair missing cues, and release a reviewed lesson.</p>
-        <div className="project-status">
-          <span className="language-pair">{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</span>
-          <span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"diagnostic":"diagnostics"}` : "No structural findings"}</span>
-          <span className="status-pill">{project.releases.length} {project.releases.length===1?"release":"releases"}</span>
-        </div>
       </div>
-      <div className="project-actions"><label className="btn secondary file-button">Import JSON<input type="file" accept=".json,application/json" onChange={loadFile}/></label><button className="btn secondary" onClick={()=>downloadText(exportDraft(project),"skill-draft.json")}>Export draft</button><button className="text-button" onClick={()=>{setConfirmReset(!confirmReset);setConfirmPractice(false);}}>Clear project</button>
-        <div className="practice-switcher">
-          <label htmlFor="practice-language">New synthetic practice</label>
-          <select id="practice-language" value={practiceLanguage} onChange={e=>{if(isStudioLanguage(e.target.value)){setPracticeLanguage(e.target.value);setConfirmPractice(false);}}}>
-            {studioLanguages.map(({code,name,native})=><option key={code} value={code}>{name}{native!==name?" · "+native:""}</option>)}
-          </select>
-          <button className="btn secondary" onClick={()=>{setConfirmPractice(true);setConfirmReset(false);}}>Load sample</button>
-        </div>
+      <div className="project-status">
+        <span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"diagnostic":"diagnostics"}` : "No structural findings"}</span>
+        <span className="status-pill">{project.releases.length} {project.releases.length===1?"release":"releases"}</span>
       </div>
     </section>
-    {confirmReset&&<div className="notice" role="alert">Discard local history, unsent input and recordings, and restore the synthetic sample? <button className="btn secondary" onClick={()=>replaceStudio(createProject(),"tuck","Local project cleared.")}>Confirm reset</button><button className="btn secondary" onClick={()=>setConfirmReset(false)}>Cancel</button></div>}
-    {confirmPractice&&<div className="notice" role="alert">Replace this local project, including releases, unsent input and recordings, with a new {languageName(practiceLanguage)} synthetic practice sample? Export your current work first if needed. Sample translations are not independently language-reviewed. <button className="btn secondary" onClick={()=>replaceStudio(createProject(practiceLanguage),"tuck","Synthetic practice loaded. The learner translation needs local review.")}>Confirm new sample</button><button className="btn secondary" onClick={()=>setConfirmPractice(false)}>Cancel</button></div>}
-    <nav className="tabs" aria-label="Studio stages">
-      {([
-        {stage:"Teach",detail:"Capture and map the source"},
-        {stage:"Debug",detail:"Repair and review the draft"},
-        {stage:"Learn",detail:"Follow a reviewed release"},
-      ] as {stage:Mode;detail:string}[]).map(({stage,detail},i)=><button key={stage} aria-label={`0${i+1} ${stage}`} aria-current={mode===stage?"page":undefined} onClick={()=>{navigate(stage);if(stage==="Learn"&&!version)setVersion(latest?.version??0);}} className={mode===stage?"active":""}>
-        <span className="stage-index">0{i+1}</span><span className="stage-copy"><strong>{stage}</strong><small>{detail}</small></span><span className="stage-arrow" aria-hidden="true">→</span>
-      </button>)}
-    </nav>
-    {notice&&<p role="status" className="notice">{notice}</p>}
-    {mode==="Teach"&&<Teach key={studioEpoch} graph={project.draft} selected={node} issues={issues} onSelect={setSelected} onDebug={openDebug} onDraft={acceptOperatorDraft}/>}
-    {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{change(p=>editCue(p,id,s,t),"Clarification saved. Review this revision again.");}} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Translation updated. Review this revision again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind),"Local review recorded for this revision.");}} onPublish={()=>{if(change(p=>publish(p),"Reviewed release published.")){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
-    {mode==="Learn"&&<Learn project={project} version={version} onVersion={setVersion} onReport={(v,id,message)=>{change(p=>reportStuck(p,v,id,message),"Question saved against release v"+v+".");}} onDebug={openDebug} onExport={v=>downloadText(exportRelease(project,v),"skill-release-v"+v+".json")}/>}
-    {diff&&<section className="panel version-diff"><p className="eyebrow">Version history</p><h2>v{previous!.version} → v{latest!.version}</h2><p>Changed: {diff.changed.join(", ")||"None"} · Added: {diff.added.join(", ")||"None"} · Removed: {diff.removed.join(", ")||"None"}</p></section>}
+    <div className={`workspace-grid ${mode.toLowerCase()}-grid`}>
+      {mode==="Teach"&&<Teach key={studioEpoch} graph={project.draft} selected={node} issues={issues} onSelect={setSelected} onDebug={openDebug} onDraft={acceptOperatorDraft}/>}
+      {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{change(p=>editCue(p,id,s,t),"Clarification saved. Review this revision again.");}} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Translation updated. Review this revision again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind),"Local review recorded for this revision.");}} onPublish={()=>{if(change(p=>publish(p),"Reviewed release published.")){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
+      {mode==="Learn"&&<Learn project={project} version={version} onVersion={setVersion} onReport={(v,id,message)=>{change(p=>reportStuck(p,v,id,message),"Question saved against release v"+v+".");}} onDebug={openDebug} onExport={v=>downloadText(exportRelease(project,v),"skill-release-v"+v+".json")}/>}
+    </div>
+    {diff&&<section className="panel quiet version-diff"><p className="eyebrow">Version history</p><h2>v{previous!.version} → v{latest!.version}</h2><p>Changed: {diff.changed.join(", ")||"None"} · Added: {diff.added.join(", ")||"None"} · Removed: {diff.removed.join(", ")||"None"}</p></section>}
+    <Toast notice={notice} onDismiss={()=>setNotice("")}/>
     <footer><strong>Skill Compiler · Research prototype</strong><p>Sample data is synthetic. Review is a local attestation, not proof of identity or skill completeness. Recording does not send data automatically.</p></footer>
   </main>;
 }
