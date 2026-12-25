@@ -9,6 +9,8 @@ test("repair a missing cue, release, report, and publish a revised lesson", asyn
   await expect(page.getByTestId("issue-count")).toHaveText("1");
   await expect(page.getByTestId("review-source")).toBeDisabled();
   await expect(page.getByTestId("review-translation")).toBeDisabled();
+  // Release checks stay folded while a structural finding blocks review.
+  await page.getByRole("heading",{name:"Release checks"}).click();
   await page.getByText("Compare all 6 steps").click();
   await expect(page.getByTestId("review-choices-check")).toContainText("The top point is visible");
   await page.getByText("Compare all 6 steps").click();
