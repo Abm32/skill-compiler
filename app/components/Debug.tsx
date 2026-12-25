@@ -107,15 +107,16 @@ function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "pro
   return (
     <section className="panel review-panel" aria-labelledby="review-heading">
       <header className="panel-head"><div><p className="eyebrow">Human review</p><h2 id="review-heading">Release checks</h2></div></header>
-      <p className="field-note">Check the source anchors and compare each translated step, including quantities, direction, negation and branch conditions. Each decision applies to this draft revision.</p>
+      <p className="field-note">Review the exact source and translated steps, including quantities, direction, negation and branch conditions. Each decision applies to this draft revision.</p>
       <EvidenceComparison graph={project.draft} />
       <div className="review-actions">
-        <div><p>Teacher’s source</p><button type="button" data-testid="review-source" className="btn secondary"
+        <div><p><span className={"review-marker "+(project.review.source?"review-done":"")}>{project.review.source?"✓":"1"}</span> Teacher’s source</p><button type="button" data-testid="review-source" className="btn secondary"
           disabled={structuralBlockers || !!project.review.source} onClick={() => onReview("source")}>{project.review.source ? "Source verified" : "Verify source"}</button></div>
-        <div><p>Learner translation</p><button type="button" data-testid="review-translation" className="btn secondary"
+        <div><p><span className={"review-marker "+(project.review.translation?"review-done":"")}>{project.review.translation?"✓":"2"}</span> Learner translation</p><button type="button" data-testid="review-translation" className="btn secondary"
           disabled={structuralBlockers || !!project.review.translation} onClick={() => onReview("translation")}>{project.review.translation ? "Translation verified" : "Verify translation"}</button></div>
       </div>
       <div className="publish-box">
+        <p className="eyebrow">Publish a reviewed release</p>
         {issues.length > 0 && <ul className="blocker-list" aria-label="Release blockers">
           {issues.map((issue, index) => <li key={index}>{issue.message}</li>)}
         </ul>}
@@ -131,7 +132,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
   const graph = project.draft;
   const segment = graph.segments.find((item) => item.id === selected?.anchor?.segmentId);
   return (
-    <div className="workspace-grid">
+    <div className="workspace-grid debug-grid">
       <div className="panel-stack">
         <section className="panel" aria-labelledby="editor-heading">
           <header className="panel-head"><div><p className="eyebrow">Draft editor</p><h2 id="editor-heading">Inspect a step</h2></div></header>
@@ -142,12 +143,12 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
           </label>
           {selected && <>
             <div className="step-evidence">
-              <span className="eyebrow">Source anchor {selected.anchor?.segmentId && <>· <code>{selected.anchor.segmentId}</code></>}</span>
+              <div className="evidence-language original-evidence"><span className="eyebrow">{languageName(graph.sourceLanguage)} · source anchor {selected.anchor?.segmentId && <>· <code>{selected.anchor.segmentId}</code></>}</span>
               <p lang={graph.sourceLanguage}>{segment
                 ? <SourceQuote text={segment.text} quote={selected.anchor?.quote} />
-                : selected.instruction || "Source anchor needed"}</p>
-              <span className="eyebrow">Learner instruction · {languageName(graph.targetLanguage)}</span>
-              <p lang={graph.targetLanguage}>{selected.translation || "Translation needed"}</p>
+                : selected.instruction || "Source anchor needed"}</p></div>
+              <div className="evidence-language learner-evidence"><span className="eyebrow">{languageName(graph.targetLanguage)} · learner instruction</span>
+              <p lang={graph.targetLanguage}>{selected.translation || "Translation needed"}</p></div>
             </div>
             <CueEditor key={JSON.stringify([selected.id, selected.cueAnchor, selected.cue])} graph={graph} node={selected} onSave={onSaveCue} />
             <TranslationEditor key={JSON.stringify([selected.id, selected.translation])} node={selected} language={graph.targetLanguage} onSave={onSaveTranslation} />

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { silentPcmFixture } from "../tests/fixtures/silent-pcm.ts";
+import { paperParcelDraft } from "../src/fixture.ts";
 
 test("repair a missing cue, release, report, and publish a revised lesson", async ({page})=>{
   await page.goto("/");
@@ -140,4 +141,62 @@ for(const exit of ["reset","navigate","cancel"] as const) test(`a pending compil
     await page.reload();
     await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
   } finally {releaseResponse();}
+});
+
+test("visual map selects linked source evidence and keeps the release gate",async({page})=>{
+  await page.goto("/");
+  const map=page.getByTestId("visual-map");
+  await expect(map).toBeVisible();
+  await expect(map.locator("svg > path")).toHaveCount(6);
+  await expect(page.getByTestId("node-tuck")).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByTestId("node-tuck")).toHaveAccessibleName("Tuck, action, needs review");
+  await page.getByTestId("node-fold").press("Enter");
+  await expect(page.getByTestId("node-fold")).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator(".selected-panel")).toContainText("Fold the left and right corners");
+  await expect(page.locator(".segment.active-segment")).toContainText("source-fold");
+  await expect(page.locator(".selected-panel .preview-source")).toContainText("source-fold");
+  await expect(page.locator(".selected-panel .preview-source mark")).toHaveText(paperParcelDraft().nodes[1]!.anchor.quote);
+  await expect(page.getByTestId("node-tuck")).toHaveAttribute("aria-pressed","false");
+  await page.getByTestId("node-tuck").click();
+  await page.getByRole("button",{name:"Inspect this step",exact:true}).click();
+  await expect(page.getByTestId("edit-node")).toHaveValue("tuck");
+  await expect(page.getByTestId("publish")).toBeDisabled();
+});
+
+test("malformed topology uses a text map and cannot be published",async({page})=>{
+  await page.goto("/");
+  const graph=paperParcelDraft();
+  graph.edges.push({from:"finish",to:"start",label:""});
+  await page.getByLabel("Import JSON").setInputFiles({
+    name:"cyclic-synthetic-draft.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({schemaVersion:1,graph})),
+  });
+  await expect(page.getByTestId("text-map")).toBeVisible();
+  await expect(page.getByTestId("visual-map")).toHaveCount(0);
+  await expect(page.getByTestId("text-map").getByTestId("node-finish")).toContainText("Start");
+  await page.getByRole("button",{name:"02 Debug"}).click();
+  await expect(page.locator(".diagnostics").getByText("The graph contains a directed cycle.")).toBeVisible();
+  await expect(page.getByTestId("publish")).toBeDisabled();
+});
+
+test("320px mobile workspace supports teach, debug and reviewed release without page overflow",async({page})=>{
+  await page.setViewportSize({width:320,height:740});
+  await page.goto("/");
+  const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth);
+  await expect(page.getByTestId("visual-map")).toBeVisible();
+  expect(await fits()).toBeTruthy();
+  await page.getByRole("button",{name:"03 Learn"}).click();
+  await expect(page.getByRole("heading",{name:"No reviewed release yet"})).toBeVisible();
+  expect(await fits()).toBeTruthy();
+  await page.getByRole("button",{name:"02 Debug"}).click();
+  expect(await fits()).toBeTruthy();
+  await page.getByTestId("use-example").click();
+  await page.getByTestId("save-cue").click();
+  await page.getByTestId("review-source").click();
+  await page.getByTestId("review-translation").click();
+  await page.getByTestId("publish").click();
+  await page.getByRole("button",{name:"Open v1 in Learn"}).click();
+  await expect(page.getByText("Release v1 · English")).toBeVisible();
+  expect(await fits()).toBeTruthy();
+  await page.getByRole("button",{name:"Next step"}).click();
+  expect(await fits()).toBeTruthy();
 });

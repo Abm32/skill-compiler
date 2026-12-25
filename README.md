@@ -14,7 +14,7 @@ Across 17 translation directions, a separate study found that negation could aff
 
 ## Project status
 
-Development began during the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon) in the Learn a New Skill track. The first delivery is an offline, source-linked teaching and debugging workflow. Public examples use invented instructions for folding an empty sheet of paper.
+Development began during the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon) in the Learn a New Skill track. The first delivery is an offline, source-linked teaching and debugging workflow with a selectable branching graph, source evidence panel, explicit release checks, and a focused learner view. Malformed or dense imported graphs fall back to the inspectable text map. Public examples use invented instructions for folding an empty sheet of paper.
 
 ## Run locally
 
@@ -62,7 +62,7 @@ API contracts: [Saaras STT](https://docs.sarvam.ai/api-reference/speech-to-text/
 
 ## Reproduce the judging walkthrough
 
-The [Judging walkthrough](https://github.com/Abm32/skill-compiler/actions/workflows/judging-walkthrough.yml) workflow captures the actual offline application in a fresh Chromium session. It generates a silent, captioned 72-second MP4, nine original UI frames and a manifest from an asserted synthetic Teach → Debug → Learn → revised release flow. It does not send requests to Sarvam or simulate a physical learning outcome. The separately linked live smoke establishes only the API contract behavior.
+The [Judging walkthrough](https://github.com/Abm32/skill-compiler/actions/workflows/judging-walkthrough.yml) workflow captures the actual offline application in a fresh Chromium session. It generates a silent, captioned 72-second MP4, nine original UI frames, two mobile viewport captures and a manifest from an asserted synthetic Teach → Debug → Learn → revised release flow. It does not send requests to Sarvam or simulate a physical learning outcome. The separately linked live smoke establishes only the API contract behavior.
 
 To reproduce on a Linux developer machine with Node 24+, Python 3, Chromium via Playwright, FFmpeg/FFprobe (with drawtext/libx264) and DejaVu/Noto Malayalam fonts:
 
