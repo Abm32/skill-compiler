@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { silentPcmFixture } from "../tests/fixtures/silent-pcm.ts";
 
 test("repair a missing cue, release, report, and publish a revised lesson", async ({page})=>{
   await page.goto("/");
@@ -68,12 +69,7 @@ test("local recording file selection clears consent and compiles through the moc
   await page.goto("http://127.0.0.1:4174/");
   await expect(page.getByText("Local operator ready")).toBeVisible();
   await page.getByRole("button",{name:"Recorded clip"}).click();
-  // Silent PCM test fixture: no actual speech or participant recording.
-  const wav=Buffer.alloc(44+3200);
-  wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVE",8);
-  wav.write("fmt ",12);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);
-  wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);
-  wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);
+  const wav = silentPcmFixture();
   const consent=page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.");
   await consent.check();
   await page.getByLabel("Choose local recording").setInputFiles({name:"silent-fixture.wav",mimeType:"audio/wav",buffer:wav});
