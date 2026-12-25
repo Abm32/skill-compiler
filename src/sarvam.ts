@@ -279,3 +279,12 @@ export class Sarvam {
     return wav;
   }
 }
+
+/** What an operator needs from the adapter, and the request bodies every operator accepts. */
+export type LocalProvider = Pick<Sarvam, 'draft' | 'speak'>;
+const sourceFields = { consent: z.literal(true), sourceLanguage: z.string().max(16), targetLanguage: z.string().max(16) };
+export const compileBody = z.union([
+  z.strictObject({ ...sourceFields, transcript: z.string().trim().min(1).max(maxTranscriptChars) }),
+  z.strictObject({ ...sourceFields, wavBase64: z.string().min(4).max(Math.ceil(maxClipBytes / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/u) }),
+]);
+export const speakBody = z.strictObject({ consent: z.literal(true), release: z.unknown(), nodeId: z.string().min(1).max(64) });

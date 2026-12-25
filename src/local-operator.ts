@@ -3,20 +3,13 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { Buffer } from "node:buffer";
-import { z } from "zod";
-import { OperatorError, maxClipBytes, maxTranscriptChars, type Sarvam } from "./sarvam.ts";
+import { OperatorError, compileBody, maxClipBytes, speakBody, type LocalProvider } from "./sarvam.ts";
 
-export type LocalProvider = Pick<Sarvam,"draft"|"speak">;
+export type { LocalProvider };
 const maxBodyBytes=1_600_000;
 const jsonType="application/json; charset=utf-8";
 const cookieName="skill_local_session";
 const mediaTypes:Record<string,string>={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":jsonType,".txt":"text/plain; charset=utf-8",".woff":"font/woff",".woff2":"font/woff2",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon",".jpg":"image/jpeg",".webp":"image/webp"};
-const sourceFields={consent:z.literal(true),sourceLanguage:z.string().max(16),targetLanguage:z.string().max(16)};
-export const compileBody=z.union([
-  z.strictObject({...sourceFields,transcript:z.string().trim().min(1).max(maxTranscriptChars)}),
-  z.strictObject({...sourceFields,wavBase64:z.string().min(4).max(Math.ceil(maxClipBytes/3)*4).regex(/^[A-Za-z0-9+/]+={0,2}$/u)}),
-]);
-export const speakBody=z.strictObject({consent:z.literal(true),release:z.unknown(),nodeId:z.string().min(1).max(64)});
 
 class RequestError extends Error {constructor(readonly status:number,message:string){super(message);}}
 function fail(status:number,message:string):never {throw new RequestError(status,message);}

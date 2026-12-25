@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-export type LocalStatus={available:boolean;configured:boolean;remaining:number;hosted?:boolean};
+export type LocalStatus={available:boolean;configured:boolean;remaining:number;hosted?:boolean;compiles?:number};
 // The static export only ever calls the loopback operator. A live server build may call its own origin.
 const reachable=()=>process.env.SKILL_COMPILER_LIVE==="1"||(location.hostname==="127.0.0.1"&&location.protocol==="http:");
 const offline={available:false,configured:false,remaining:0};

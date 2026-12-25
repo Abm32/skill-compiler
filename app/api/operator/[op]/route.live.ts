@@ -2,7 +2,8 @@ import { createHostedOperator, metered, upstash } from "../../../../src/hosted-o
 import { Sarvam } from "../../../../src/sarvam";
 
 // Only built when SKILL_COMPILER_LIVE=1 (see next.config.ts); the static export has no server.
-export const maxDuration = 120;
+// A compile is up to eighteen provider calls in sequence; a killed request keeps its whole hold.
+export const maxDuration = 300;
 
 const env = process.env;
 const key = env.SARVAM_API_KEY?.trim();
