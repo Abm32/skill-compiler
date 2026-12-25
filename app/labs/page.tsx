@@ -164,6 +164,8 @@ export default function LabsPage(){
     catch{setStatus(offline);}
   }
   useEffect(()=>{void refresh();},[]);
+  // Picking a lab from further down the page brings its runner, and the agent's sentence, back under the header.
+  useEffect(()=>{const panel=document.querySelector(".lab-panel");if(panel&&panel.getBoundingClientRect().top<72)panel.scrollIntoView({block:"start"});},[kind]);
   return <main className="studio labs-studio">
     <Header chip={status.configured?(status.hosted?"Live · shared demo budget":`${status.remaining} local requests remaining`):"Offline · no cloud requests"}
       nav={<nav className="stage-nav pair" aria-label="Sections" style={{"--i":1} as CSSProperties}>
