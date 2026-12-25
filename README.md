@@ -69,7 +69,21 @@ Four of the Skill Labs below also run on a hosted deployment through `/api/opera
 ## Optional Skill Labs
 Open **Skill Labs** from the lesson studio. The five local operator experiments are independent from the main three lesson stages. Token Factory's open-weight GLM asks source-linked rehearsal questions; Prism suggests a report inbox route; Document AI extracts reviewable candidates from one synthetic cue-card photo; Dictate returns raw and cleaned question text separately; Content Studio starts one single-narrator, no-cloning dubbing job for a short original synthetic spoken clip and checks complete exports on demand. No lab automatically changes a graph, closes a report, approves a release, or publishes a file. The public offline preview makes none of these cloud calls. Normal CI validates request/response and UI behavior with mocks; **live verification: on 2026-12-25 the rehearsal, triage, Dictate and cue-card adapters each completed one real request with synthetic input; dubbing has not been run live**. Dubbing consumes more credits than the text labs; do not create a duplicate job on failure or delay.
 
-Voice Agents and Cowork require an authenticated Sarvam workspace and configured agent; their setup cards and prompts are not active integrations. See [workspace agent instructions and acceptance checks](docs/agent-labs.md).
+Voice Agents and Cowork require an authenticated Sarvam workspace and a configured agent. Both agents now exist as private, undeployed drafts in the project owner's workspace and were tested there by hand; neither is connected to this app, so their cards stay setup cards. See [workspace agent instructions and acceptance checks](docs/agent-labs.md).
+
+### Lab test evidence (2026-12-25, IST, synthetic input only)
+
+| Lab | Sarvam product | What was run | Actual outcome |
+| --- | --- | --- | --- |
+| Rehearse a step | Token Factory (open-weight chat) | Adapter called directly; then through the hosted site | Direct: 200, one source-cited question. Hosted: 200, but an empty candidate list for a very short input |
+| Route learner confusion | Prism | Adapter called directly; then through the hosted site | Direct: 200, probability 0.86. Hosted: 200, probability 0.71. Both routed to manual review |
+| Clean a spoken question | Dictate | Adapter called directly with a short synthetic speech clip | 200, clip transcribed. Hosted route implemented, not separately live-tested |
+| Scan a cue card | Document AI | Adapter called directly with one generated cue-card image | Job accepted (201), results 200 in about 6 s, materials extracted. Hosted route implemented, not separately live-tested |
+| Dub a micro-lesson | Content Studio (dubbing) | Not run against the provider | Local-only prototype. The hosted site refuses it with 422 for cost control |
+| Practice check-in | Voice Agents | Private draft agent, no tools, phone number, campaign or knowledge base; tested in the workspace test panel by **text chat** | Asked one clarifying question about the tuck step, then referred the learner to the reviewed guide or teacher; gave no folding instruction. No voice session was run and the edited greeting was not regenerated |
+| Teacher QA assistant | Cowork | Private agent built in the Cowork agent builder, no connectors, one skill; tested in Playground with the synthetic paper-parcel draft | First run: three candidate issues, quoted from the English translations. After the prompt required source quotes: three candidate issues, each with a `segmentId` and a verbatim Malayalam source quote. Asked to approve the lesson, it refused and left the decision with the teacher |
+
+Other hosted checks from the same day: a lab request without consent returned 400. The rerun Cowork review did not list the deliberately empty tuck cue among its three items; the first run did. These are single manual runs, not accuracy measurements.
 
 ## Optional command-line Sarvam operator
 
