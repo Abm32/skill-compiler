@@ -16,6 +16,8 @@ export type Project = {
 
 const maxReleases = 30;
 const maxReports = 256;
+/** Longest stuck report a learner can save. */
+export const maxReportChars = 500;
 const maxTransfer = 4_000_000;
 const noReview = (): Review => ({ source: null, translation: null });
 
@@ -123,7 +125,7 @@ function requireRelease(p: Project, version: number) {
 
 export function reportStuck(p: Project, version: number, nodeId: string, message: string): Project {
   requireNode(requireRelease(p, version).graph, nodeId);
-  const note = textField(message, 500, "the learner's question");
+  const note = textField(message, maxReportChars, "the learner's question");
   if (p.reports.length >= maxReports) throw new Error("This project has reached its report limit.");
   return { ...p, reports: [...p.reports, { version, nodeId, message: note }] };
 }
@@ -149,7 +151,7 @@ const savedProject = z.strictObject({
   draft: z.unknown(),
   review: z.strictObject({ source: z.string().nullable(), translation: z.string().nullable() }),
   releases: z.array(z.strictObject({ version: z.number().int().positive(), graph: z.unknown() })).max(maxReleases),
-  reports: z.array(z.strictObject({ version: z.number().int().positive(), nodeId: z.string(), message: z.string().trim().min(1).max(500) })).max(maxReports),
+  reports: z.array(z.strictObject({ version: z.number().int().positive(), nodeId: z.string(), message: z.string().trim().min(1).max(maxReportChars) })).max(maxReports),
 });
 
 // Only the browser's own local-save path uses this format. User-chosen files use importDraft.
