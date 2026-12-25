@@ -62,10 +62,22 @@ export function Header({ chip, nav, menu, onMenuClose }: HeaderProps) {
   </>;
 }
 
-/** Notices slide up from the bottom and stay until replaced or dismissed. */
-export function Toast({ notice, onDismiss }: { notice: string; onDismiss: () => void }) {
-  if (!notice) return null;
-  return <div className="toast" key={notice}>
+type ToastProps = { notice: string; sticky: boolean; onDismiss: () => void };
+
+/** Notices leave on their own after a few seconds, unless they report a problem or the person is reading them. */
+export function Toast(props: ToastProps) {
+  return props.notice ? <Notice key={props.notice} {...props} /> : null;
+}
+
+function Notice({ notice, sticky, onDismiss }: ToastProps) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (sticky || held) return;
+    const timer = setTimeout(onDismiss, 4000);
+    return () => clearTimeout(timer);
+  }, [sticky, held, onDismiss]);
+  return <div className="toast" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
+    onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
     <p role="status" className="notice">{notice}</p>
     <button type="button" className="icon-button" aria-label="Dismiss notice" onClick={onDismiss}><Icon name="close" /></button>
   </div>;

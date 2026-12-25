@@ -1,9 +1,9 @@
 import { htmlLanguageTag } from "../../src/languages";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Graph, validateGraph } from "../../src/graph";
 import { releaseIssues, type Project } from "../../src/project";
 import { exampleCorrectionFor } from "../../src/fixture";
-import { Agent, type OrbState } from "./Agent";
+import { Rail, Say, type OrbState } from "./Agent";
 import { Arrow, Icon, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
 import type { Step } from "./common";
 
@@ -106,31 +106,43 @@ function EvidenceComparison({ graph }: { graph: Graph }) {
 function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "project" | "onReview" | "onPublish" | "onLearn">) {
   const issues = releaseIssues(project);
   const structuralBlockers = issues.some(issue => !["SOURCE_REVIEW_REQUIRED", "TRANSLATION_REVIEW_REQUIRED", "ALREADY_RELEASED"].includes(issue.code));
+  // When the last structural problem is fixed, review is the next thing to do: bring it into view.
+  const panel = useRef<HTMLElement>(null);
+  const wasBlocked = useRef(structuralBlockers);
+  useEffect(() => {
+    if (wasBlocked.current && !structuralBlockers) panel.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    wasBlocked.current = structuralBlockers;
+  }, [structuralBlockers]);
   const latest = project.releases[project.releases.length - 1];
   const version = (latest?.version ?? 0) + 1;
   const released = issues.some(issue => issue.code === "ALREADY_RELEASED");
   // Only the next thing to do is dressed as the primary action.
   const next = (kind: "source" | "translation") => !structuralBlockers && !project.review[kind] && (kind === "source" || !!project.review.source);
   return (
-    <section className={issues.length ? "panel review-panel" : "panel review-panel ready"} aria-labelledby="review-heading">
-      <header className="panel-head"><div><p className="eyebrow">Human review</p><h2 id="review-heading">{issues.length ? "Release checks" : "Ready to release"}</h2></div></header>
-      <p className="field-note">Review the exact source and translated steps, including quantities, direction, negation and branch conditions. Each decision applies to this draft revision.</p>
-      <EvidenceComparison graph={project.draft} />
-      <div className="review-actions">
-        <div><p><span className={"review-marker "+(project.review.source?"review-done":"")}>{project.review.source?<Icon name="check"/>:"1"}</span> Teacher’s source</p><button type="button" data-testid="review-source" className={next("source") ? "btn primary" : "btn secondary"}
-          disabled={structuralBlockers || !!project.review.source} onClick={() => onReview("source")}>{project.review.source ? "Source verified" : "Verify source"}</button></div>
-        <div><p><span className={"review-marker "+(project.review.translation?"review-done":"")}>{project.review.translation?<Icon name="check"/>:"2"}</span> Learner translation</p><button type="button" data-testid="review-translation" className={next("translation") ? "btn primary" : "btn secondary"}
-          disabled={structuralBlockers || !!project.review.translation} onClick={() => onReview("translation")}>{project.review.translation ? "Translation verified" : "Verify translation"}</button></div>
-      </div>
-      <div className="publish-box">
-        <p className="eyebrow">Publish a reviewed release</p>
-        {issues.length > 0 && <ul className="blocker-list" aria-label="Release blockers">
-          {issues.map((issue, index) => <li key={index}>{issue.message}</li>)}
-        </ul>}
-        <button type="button" data-testid="publish" className="btn primary" disabled={issues.length > 0}
-          onClick={onPublish}>Publish v{version} <Arrow /></button>
-        {latest && <button type="button" className={released ? "btn primary" : "text-button"} onClick={() => onLearn(latest.version)}>Open v{latest.version} in Learn <Arrow /></button>}
-      </div>
+    <section ref={panel} className={issues.length ? "panel review-panel" : "panel review-panel ready"} aria-labelledby="review-heading">
+      {/* Review stays folded until the draft itself is sound, so there is one thing to do at a time. */}
+      <details className="disclosure fold" open={!structuralBlockers}>
+        <summary><span><span className="eyebrow">Human review</span><h2 id="review-heading">{issues.length ? "Release checks" : "Ready to release"}</h2></span>
+          {structuralBlockers && <span className="lang-chip"><Icon name="lock" />Locked</span>}</summary>
+        <p className="field-note">Review the exact source and translated steps, including quantities, direction, negation and branch conditions. Each decision applies to this draft revision.</p>
+        <EvidenceComparison graph={project.draft} />
+        <div className="review-actions">
+          <div><p><span className={"review-marker "+(project.review.source?"review-done":"")}>{project.review.source?<Icon name="check"/>:"1"}</span> Teacher’s source</p><button type="button" data-testid="review-source" className={next("source") ? "btn primary" : "btn secondary"}
+            disabled={structuralBlockers || !!project.review.source} onClick={() => onReview("source")}>{project.review.source ? "Source verified" : "Verify source"}</button></div>
+          <div><p><span className={"review-marker "+(project.review.translation?"review-done":"")}>{project.review.translation?<Icon name="check"/>:"2"}</span> Learner translation</p><button type="button" data-testid="review-translation" className={next("translation") ? "btn primary" : "btn secondary"}
+            disabled={structuralBlockers || !!project.review.translation} onClick={() => onReview("translation")}>{project.review.translation ? "Translation verified" : "Verify translation"}</button></div>
+        </div>
+        <div className="publish-box">
+          <p className="eyebrow">{released ? `Release v${latest!.version} is live` : "Publish a reviewed release"}</p>
+          {issues.length > 0 && !released && <ul className="blocker-list" aria-label="Release blockers">
+            {issues.map((issue, index) => <li key={index}>{issue.message}</li>)}
+          </ul>}
+          {/* Nothing new to publish until the draft changes, so the button waits out of sight. */}
+          <button type="button" data-testid="publish" className="btn primary" disabled={issues.length > 0} hidden={released}
+            onClick={onPublish}>Publish v{version} <Arrow /></button>
+          {latest && <button type="button" className={released ? "btn primary" : "text-button"} onClick={() => onLearn(latest.version)}>Open v{latest.version} in Learn <Arrow /></button>}
+        </div>
+      </details>
     </section>
   );
 }
@@ -165,7 +177,8 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
   ];
   const current = gate.findIndex(item => !item.done);
   return <>
-    <Agent state={state} line={line}>
+    <Say state={state} line={line} />
+    <Rail>
       <ol className="gate" aria-label="Release gate">
         {gate.map((item, index) => <li key={item.label} className={item.done ? "done" : index === current ? "current" : ""}>
           <span className="gate-mark">{item.done ? <Icon name="check" /> : index + 1}</span>{item.label}
@@ -173,12 +186,12 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
         </li>)}
       </ol>
       {first?.nodeId && first.nodeId !== selected?.id && <button type="button" className="btn secondary" onClick={() => onSelect(first.nodeId!)}>Show the {stepName(first.nodeId).toLowerCase()} step <Arrow /></button>}
-    </Agent>
-    <div className="surface debug-surface">
+    </Rail>
+    <div className={issues.length ? "surface debug-surface" : "surface debug-surface review-first"}>
       <div className="panel-stack">
         <section className="panel editor-panel" aria-labelledby="editor-heading">
           <header className="panel-head"><div><p className="eyebrow">Draft editor</p><h2 id="editor-heading">Inspect a step</h2></div>
-          <label className="field step-picker">Step to edit
+          <label className="field step-picker"><span className="picker-label">Step to edit</span>
             <select value={selected?.id ?? ""} data-testid="edit-node" onChange={(event) => onSelect(event.target.value)}>
               {graph.nodes.map((node, index) => <option key={`${node.id}-${index}`} value={node.id}>{stepName(node.id)} · {node.kind}</option>)}
             </select>
@@ -212,15 +225,18 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
       <aside className="panel-stack" aria-label="Diagnostics and release checks">
         <ReviewPanel project={project} onReview={onReview} onPublish={onPublish} onLearn={onLearn} />
         <section className={`panel quiet diagnostics ${issues.length ? "has-issues" : "checks-clear"}`} aria-labelledby="diagnostics-heading">
-          <header className="panel-head"><div><p className="eyebrow">Graph validator</p><h2 id="diagnostics-heading">Diagnostics</h2></div>
-            <span className="count-chip" data-testid="issue-count">{issues.length}</span></header>
-          {issues.length ? <ul className="issue-list">{issues.map((issue, index) => <li key={index}>
-            <div className="issue-code"><code>{issue.code}</code>{issue.nodeId && <span>{issue.nodeId}</span>}</div>
-            <p>{issue.message}</p>
-            <span className="meta">Field · {issue.field}</span>
-            {issue.nodeId && <button className="text-button" type="button" data-testid={`issue-${index}`}
-              onClick={() => onSelect(issue.nodeId!)}>Inspect step <Arrow /></button>}
-          </li>)}</ul> : <p className="no-issues">All structural checks pass.</p>}
+          {/* A missing cue is already the agent's sentence and the form in front of you; other findings open on their own. */}
+          <details className="disclosure fold" open={issues.some(issue => issue.code !== "missing_cue")}>
+            <summary><span><span className="eyebrow">Graph validator</span><h2 id="diagnostics-heading">Diagnostics</h2></span>
+              <span className="count-chip" data-testid="issue-count">{issues.length}</span></summary>
+            {issues.length ? <ul className="issue-list">{issues.map((issue, index) => <li key={index}>
+              <div className="issue-code"><code>{issue.code}</code>{issue.nodeId && <span>{issue.nodeId}</span>}</div>
+              <p>{issue.message}</p>
+              <span className="meta">Field · {issue.field}</span>
+              {issue.nodeId && <button className="text-button" type="button" data-testid={`issue-${index}`}
+                onClick={() => onSelect(issue.nodeId!)}>Inspect step <Arrow /></button>}
+            </li>)}</ul> : <p className="no-issues">All structural checks pass.</p>}
+          </details>
         </section>
       </aside>
     </div>

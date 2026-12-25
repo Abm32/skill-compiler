@@ -45,10 +45,13 @@ export function downloadText(text: string, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Apply a state change inside a view transition where the browser has one; otherwise just apply it. */
-export function morph(update: () => void) {
-  if (!("startViewTransition" in document) || matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
-  document.startViewTransition(() => flushSync(update));
+/** Apply a state change inside a view transition where the browser has one; otherwise just apply it. `after` runs once the new view is in the page. */
+export function morph(update: () => void, after?: () => void) {
+  const apply = () => { flushSync(update); after?.(); };
+  if (!("startViewTransition" in document) || matchMedia("(prefers-reduced-motion: reduce)").matches) return apply();
+  // A browser may skip the animation (the viewport resized, the tab was hidden); the change itself has still been applied.
+  const transition = document.startViewTransition(apply);
+  for (const done of [transition.ready, transition.finished]) done.catch(() => undefined);
 }
 
 export function SourceQuote({ text, quote }: { text: string; quote?: string }) {

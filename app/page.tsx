@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
-import Teach from "./components/Teach";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import Teach, { teachLine } from "./components/Teach";
 import Debug from "./components/Debug";
 import Learn from "./components/Learn";
+import { Agent, AgentStage, Orb, type Voice } from "./components/Agent";
 import { Header, Toast } from "./components/Shell";
 import { Arrow, Icon, downloadText, languageName, morph, type Mode } from "./components/common";
 import { diffGraphs, validateGraph } from "../src/graph";
@@ -24,6 +25,26 @@ export default function Home() {
   const [selected,setSelected]=useState("tuck");
   const [version,setVersion]=useState(0);
   const [notice,setNotice]=useState("");
+  // Problems stay until dismissed; everything else leaves on its own.
+  const [sticky,setSticky]=useState(false);
+  function note(text:string,problem=false){setNotice(text);setSticky(problem);}
+  const dismiss=useCallback(()=>setNotice(""),[]);
+  // One agent stays mounted for the whole visit. Stages speak through it and add their own controls under it.
+  const [voice,setVoice]=useState<Voice>(()=>({line:teachLine(project.draft,validateGraph(project.draft))}));
+  const say=useCallback((next:Voice)=>setVoice(now=>now.state===next.state&&now.line===next.line&&now.pipeline?.join()===next.pipeline?.join()?now:next),[]);
+  const [slot,setSlot]=useState<HTMLElement|null>(null);
+  const orb=useRef<HTMLSpanElement>(null);
+  const stage=useMemo(()=>({say,slot,orb}),[say,slot]);
+  // Counts real completed changes, so the orb can acknowledge each one.
+  const [ack,setAck]=useState(0);
+  // Once the agent scrolls out of view, a small copy of it docks under the header.
+  const [docked,setDocked]=useState(false);
+  useEffect(()=>{
+    if(!orb.current)return;
+    const watch=new IntersectionObserver(([entry])=>setDocked(entry!.intersectionRatio<.4),{rootMargin:"-72px 0px 0px 0px",threshold:[0,.4]});
+    watch.observe(orb.current);
+    return ()=>watch.disconnect();
+  },[]);
   const [confirmReset,setConfirmReset]=useState(false);
   const [practiceLanguage,setPracticeLanguage]=useState<StudioLanguage>("en-IN");
   const [confirmPractice,setConfirmPractice]=useState(false);
@@ -38,13 +59,13 @@ export default function Home() {
         setProject(p);
         setVersion(p.releases.at(-1)?.version??0);
       }
-    } catch { setNotice("The saved project could not be restored; a synthetic draft is loaded."); }
+    } catch { note("The saved project could not be restored; a synthetic draft is loaded.",true); }
     setLoaded(true);
   },[]);
   useEffect(()=>{
     if(loaded) {
       try {localStorage.setItem(key,JSON.stringify(project));}
-      catch {setNotice("Local browser storage is unavailable; export your draft before leaving.");}
+      catch {note("Local browser storage is unavailable; export your draft before leaving.",true);}
     }
   },[project,loaded]);
   const issues=validateGraph(project.draft);
@@ -52,40 +73,50 @@ export default function Home() {
   const latest=project.releases.at(-1);
   const previous=project.releases.at(-2);
   const diff=latest&&previous?diffGraphs(previous.graph,latest.graph):null;
-  function change(transform:(p:Project)=>Project,message:string) {
-    try { const updated=transform(project);invalidateStudio();setProject(updated);setNotice(message);return true; }
-    catch(e){setNotice(e instanceof Error?e.message:"Unable to make this change.");return false;}
+  // A change the agent's own sentence already reports needs no notice; the orb acknowledges it instead.
+  function change(transform:(p:Project)=>Project,message="") {
+    try { const updated=transform(project);invalidateStudio();setProject(updated);note(message);setAck(count=>count+1);return true; }
+    catch(e){note(e instanceof Error?e.message:"Unable to make this change.",true);return false;}
   }
   function invalidateStudio(){setStudioEpoch(++epoch.current);}
-  // Work for the stage being left is invalidated at once; only the visible change waits for the view transition.
-  function navigate(stage:Mode){if(stage!==mode){invalidateStudio();morph(()=>setMode(stage));}}
+  function navigate(stage:Mode){
+    if(stage===mode)return;
+    // The epoch moves at once, so a response still in flight is refused; the stage being left is only torn down inside the transition, not redrawn first.
+    const next=++epoch.current;
+    morph(()=>{setStudioEpoch(next);setMode(stage);setNotice("");},()=>settle(stage));
+  }
+  // A new stage starts at its top. On a phone, Learn opens on the lesson card itself.
+  function settle(stage:Mode){
+    const card=stage==="Learn"&&matchMedia("(max-width: 899px)").matches?document.querySelector(".learning-card"):null;
+    if(card)card.scrollIntoView({block:"start"});else window.scrollTo(0,0);
+  }
   function replaceStudio(p:Project,selectedId:string,message:string){
-    invalidateStudio();setProject(p);setVersion(0);setSelected(selectedId);setMode("Teach");setNotice(message);setConfirmReset(false);setConfirmPractice(false);
+    invalidateStudio();setProject(p);setVersion(0);setSelected(selectedId);setMode("Teach");note(message);setConfirmReset(false);setConfirmPractice(false);
   }
   function openDebug(id?:string){if(id)setSelected(id);navigate("Debug");}
   function openLearn(v:number){setVersion(v);navigate("Learn");}
   function acceptOperatorDraft(payload:unknown){
     if(epoch.current!==studioEpoch)return false;
     if(project.releases.length>0&&!window.confirm("Replace this local studio with a new unreviewed draft? Export your history first if needed."))return false;
-    try{const p=importDraft(JSON.stringify(payload));replaceStudio(p,p.draft.nodes[0]?.id??"","Sarvam proposal imported as an unreviewed draft.");return true;}catch(e){setNotice(e instanceof Error?e.message:"Invalid draft.");return false;}
+    try{const p=importDraft(JSON.stringify(payload));replaceStudio(p,p.draft.nodes[0]?.id??"","Sarvam proposal imported as an unreviewed draft.");return true;}catch(e){note(e instanceof Error?e.message:"Invalid draft.",true);return false;}
   }
   async function loadFile(e:ChangeEvent<HTMLInputElement>){
     const file=e.target.files?.[0];e.target.value="";
     if(!file)return;
-    if(file.size>4_000_000){setNotice("Choose a JSON file under 4 MB.");return;}
+    if(file.size>4_000_000){note("Choose a JSON file under 4 MB.",true);return;}
     const importEpoch=epoch.current;
     try {
       if(project.releases.length>0&&!window.confirm("Importing replaces this studio. Export existing releases first if needed."))return;
       const p=importDraft(await file.text());
       if(importEpoch!==epoch.current)return;
       replaceStudio(p,p.draft.nodes[0]?.id??"","Imported as an unreviewed draft. Local review is required.");
-    } catch(e){if(importEpoch===epoch.current)setNotice(e instanceof Error?e.message:"Invalid import.");}
+    } catch(e){if(importEpoch===epoch.current)note(e instanceof Error?e.message:"Invalid import.",true);}
   }
   return <main className="studio">
     <Header chip="Local workspace" onMenuClose={()=>{setConfirmReset(false);setConfirmPractice(false);}}
       nav={<nav className="stage-nav" aria-label="Studio stages" style={{"--i":stages.findIndex(s=>s.stage===mode)} as CSSProperties}>
         <span className="stage-thumb" aria-hidden="true"/>
-        {stages.map(({stage,detail},i)=><button key={stage} type="button" title={detail} aria-label={`0${i+1} ${stage}`} aria-current={mode===stage?"page":undefined} onClick={()=>{navigate(stage);if(stage==="Learn"&&!version)setVersion(latest?.version??0);}} className={mode===stage?"active":""}>
+        {stages.map(({stage,detail},i)=><button key={stage} type="button" title={detail} aria-label={`0${i+1} ${stage}`} aria-current={mode===stage?"page":undefined} onClick={()=>{if(stage==="Learn"&&!version)setVersion(latest?.version??0);navigate(stage);}} className={mode===stage?"active":""}>
           <span className="stage-index">0{i+1}</span>{stage}
         </button>)}
       </nav>}
@@ -112,7 +143,7 @@ export default function Home() {
           <a href="https://github.com/Abm32/skill-compiler" className="menu-item"><Icon name="link"/>GitHub<Arrow/></a>
         </div>
       </>}/>
-    <section className="lesson-bar" aria-label="Current lesson">
+    <section className="lesson-bar compact" aria-label="Current lesson">
       <div className="lesson-identity">
         <p className="lesson-breadcrumb"><span>Lesson</span><span className="language-pair">{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</span></p>
         <h1 lang={htmlLanguageTag(project.draft.targetLanguage)}>{project.draft.title||"Untitled lesson"}</h1>
@@ -123,13 +154,17 @@ export default function Home() {
         <span className="status-pill">{project.releases.length} {project.releases.length===1?"release":"releases"}</span>
       </div>
     </section>
+    {docked&&<div className="agent-dock" aria-hidden="true" data-state={voice.state??"idle"}><Orb size="mini" state={voice.state} ack={ack}/><p>{voice.line}</p></div>}
+    <AgentStage.Provider value={stage}>
     <div className={`workspace-grid ${mode.toLowerCase()}-grid`}>
+      <aside className="rail" aria-label="Compiler agent"><Agent {...voice} orbRef={orb} ack={ack}/><div className="rail-slot" ref={setSlot}/></aside>
       {mode==="Teach"&&<Teach key={studioEpoch} graph={project.draft} selected={node} issues={issues} onSelect={setSelected} onDebug={openDebug} onDraft={acceptOperatorDraft}/>}
-      {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{change(p=>editCue(p,id,s,t),"Clarification saved. Review this revision again.");}} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Translation updated. Review this revision again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind),"Local review recorded for this revision.");}} onPublish={()=>{if(change(p=>publish(p),"Reviewed release published.")){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
+      {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{change(p=>editCue(p,id,s,t));}} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Translation updated. Review this revision again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind));}} onPublish={()=>{if(change(p=>publish(p))){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
       {mode==="Learn"&&<Learn project={project} version={version} onVersion={setVersion} onReport={(v,id,message)=>{change(p=>reportStuck(p,v,id,message),"Question saved against release v"+v+".");}} onDebug={openDebug} onExport={v=>downloadText(exportRelease(project,v),"skill-release-v"+v+".json")}/>}
     </div>
+    </AgentStage.Provider>
     {diff&&<section className="panel quiet version-diff"><p className="eyebrow">Version history</p><h2>v{previous!.version} → v{latest!.version}</h2><p>Changed: {diff.changed.join(", ")||"None"} · Added: {diff.added.join(", ")||"None"} · Removed: {diff.removed.join(", ")||"None"}</p></section>}
-    <Toast notice={notice} onDismiss={()=>setNotice("")}/>
+    <Toast notice={notice} sticky={sticky} onDismiss={dismiss}/>
     <footer><strong>Skill Compiler · Research prototype</strong><p>Sample data is synthetic. Review is a local attestation, not proof of identity or skill completeness. Recording does not send data automatically.</p></footer>
   </main>;
 }

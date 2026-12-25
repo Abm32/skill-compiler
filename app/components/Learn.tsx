@@ -2,7 +2,7 @@ import { htmlLanguageTag } from "../../src/languages";
 import { useState, type ReactNode } from "react";
 import { exportRelease, type Project } from "../../src/project";
 import SpokenGuidance from "./SpokenGuidance";
-import { Agent, type OrbState } from "./Agent";
+import { Say, type OrbState } from "./Agent";
 import { Arrow, Icon, languageName, stepName } from "./common";
 
 type Props = {project:Project;version:number;onVersion:(version:number)=>void;onReport:(version:number,nodeId:string,message:string)=>void;onDebug:(id:string)=>void;onExport:(version:number)=>void};
@@ -14,7 +14,7 @@ function Session({release,releasePayload,controls,onReport,onDebug}: {release:Pr
   // Spoken guidance reports a real request in flight and real audio playback.
   const [voice,setVoice]=useState<"idle"|"thinking"|"speaking">("idle");
   const step=graph.nodes.find(n=>n.id===path.at(-1));
-  if(!step) return <><Agent state="error" line="This release cannot be followed. Open Debug to repair it."/><div className="surface learn-surface">{controls}<p role="alert">This release has no start step.</p></div></>;
+  if(!step) return <><Say state="error" line="This release cannot be followed. Open Debug to repair it."/><div className="surface learn-surface">{controls}<p role="alert">This release has no start step.</p></div></>;
   const edges=graph.edges.filter(e=>e.from===step.id);
   const state:OrbState=voice!=="idle"?voice:step.kind==="finish"?"done":"idle";
   const line=voice==="thinking"?"One moment. I am preparing this step as speech."
@@ -24,7 +24,7 @@ function Session({release,releasePayload,controls,onReport,onDebug}: {release:Pr
     :step.kind==="finish"?"That is the last step. Check the result with your own hands."
     :step.cue?"Do this step, then look for the cue.":"Do this step. Tell me if anything is unclear.";
   return <>
-    <Agent state={state} line={line}/>
+    <Say state={state} line={line}/>
     <div className="surface learn-surface">
       {controls}
       <section className="panel learning-card">
@@ -61,7 +61,7 @@ function Session({release,releasePayload,controls,onReport,onDebug}: {release:Pr
 export default function Learn({project,version,onVersion,onReport,onDebug,onExport}:Props) {
   const release=project.releases.find(r=>r.version===version);
   if(!release) return <>
-    <Agent line="Nothing is released yet. I only teach what a person has reviewed."/>
+    <Say line="Nothing is released yet. I only teach what a person has reviewed."/>
     <div className="surface learn-surface"><section className="panel empty-release"><span className="locked-icon" aria-hidden="true"><Icon name="lock"/></span><p className="eyebrow">Release gate</p><h2>No reviewed release yet</h2><p>Go to Debug, repair missing cues and review both languages before publication.</p><button className="btn primary" onClick={()=>onDebug(project.draft.nodes[0]?.id??"")}>Open Debug <Arrow/></button></section></div>
   </>;
   const controls=<div className="learn-controls"><label>Release <select value={version} onChange={e=>onVersion(Number(e.target.value))}>{project.releases.map(r=><option key={r.version} value={r.version}>v{r.version}</option>)}</select></label><button className="btn secondary" onClick={()=>onExport(version)}>Export reviewed release</button></div>;

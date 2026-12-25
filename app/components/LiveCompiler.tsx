@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import Recorder from "./Recorder";
-import { Agent, type OrbState } from "./Agent";
+import { AgentStage, Rail, Say, type OrbState } from "./Agent";
 import { Arrow } from "./common";
 import {localRequest,toPcmWavBase64,useLocalOperator} from "./local-client";
 
@@ -19,7 +19,7 @@ export default function LiveCompiler({onDraft,sample,line,debugLabel,onDebug}:Pr
   const [notice,setNotice]=useState("");
   const [recording,setRecording]=useState(false);
   const [failed,setFailed]=useState(false);
-  const orb=useRef<HTMLSpanElement>(null);
+  const orb=useContext(AgentStage)?.orb;
   const request=useRef<AbortController|null>(null);
   useEffect(()=>()=>{request.current?.abort();request.current=null;},[]);
   function cancel(){
@@ -34,7 +34,7 @@ export default function LiveCompiler({onDraft,sample,line,debugLabel,onDebug}:Pr
     const current=()=>request.current===controller&&!controller.signal.aborted;
     setBusy(true);setFailed(false);setConsent(false);setNotice("Compiling the source with Sarvam. This may take a moment.");
     // The button sits below the fold on small screens; bring the working agent back into view.
-    orb.current?.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+    orb?.current?.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
     try{
       const payload=input==="text"?{transcript}:{wavBase64:await toPcmWavBase64(clip!)};
       if(!current())return; // Cancellation during local conversion must prevent upload.
@@ -54,7 +54,7 @@ export default function LiveCompiler({onDraft,sample,line,debugLabel,onDebug}:Pr
     :failed?"That did not go through. Your lesson is unchanged."
     :asking?"Tell me how you do it, in your own language.":line;
   const debug=<button type="button" className={asking?"btn secondary":"btn primary"} onClick={onDebug}>{debugLabel} <Arrow/></button>;
-  return <Agent state={state} line={said} orbRef={orb} pipeline={busy?(input==="audio"?["transcribe","map","translate"]:["map","translate"]):undefined}>
+  return <><Say state={state} line={said} pipeline={busy?(input==="audio"?["transcribe","map","translate"]:["map","translate"]):undefined}/><Rail>
     {!asking&&debug}
     <section className={status.configured?"composer live":"composer"} aria-labelledby="compiler-heading">
       <header className="composer-head"><div><p className="eyebrow">Sarvam compiler</p><h2 id="compiler-heading">Compile your own explanation</h2></div><span className="lang-chip">{status.configured?(status.hosted?"Live demo ready":"Local operator ready"):"Offline demo"}</span></header>
@@ -63,7 +63,7 @@ export default function LiveCompiler({onDraft,sample,line,debugLabel,onDebug}:Pr
         <label className="field">Learner language<select disabled={busy} value={target} onChange={e=>{setTarget(e.target.value);setConsent(false);}}>{studioLanguages.map(({code,name,native})=><option key={code} value={code}>{name}{native!==name?" · "+native:""}</option>)}</select></label></div>
         <div className="segmented"><button type="button" disabled={busy} aria-pressed={input==="text"} onClick={()=>{setInput("text");setConsent(false);}}>Typed transcript</button><button type="button" disabled={busy} aria-pressed={input==="audio"} onClick={()=>{setInput("audio");setConsent(false);}}>Recorded clip</button></div>
       </>}
-      <div hidden={status.configured&&input!=="audio"}><Recorder open={status.configured} disabled={busy} onClip={value=>{setClip(value);setConsent(false);}} onRecording={setRecording} onLevel={level=>orb.current?.style.setProperty("--level",level.toFixed(2))}/></div>
+      <div hidden={status.configured&&input!=="audio"}><Recorder open={status.configured} disabled={busy} onClip={value=>{setClip(value);setConsent(false);}} onRecording={setRecording} onLevel={level=>orb?.current?.style.setProperty("--level",level.toFixed(2))}/></div>
       {status.configured&&<>
         {input==="text"?<label className="field">Original explanation<textarea disabled={busy} data-testid="live-transcript" maxLength={4000} rows={5} value={transcript} onChange={e=>{setTranscript(e.target.value);setConsent(false);}}/></label>:<div><p className="field-note">{clip?"Local clip selected.":"Record a clip above or choose a local audio file."}</p><label className="field">Choose local recording<input disabled={busy} type="file" accept="audio/*" onChange={e=>{setClip(e.target.files?.[0]??null);setConsent(false);}}/></label></div>}
         <label className="consent"><input disabled={busy} type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.</label>
@@ -74,5 +74,5 @@ export default function LiveCompiler({onDraft,sample,line,debugLabel,onDebug}:Pr
       </>}
     </section>
     {asking&&debug}
-  </Agent>;
+  </Rail></>;
 }

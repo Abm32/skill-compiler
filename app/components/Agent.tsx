@@ -1,4 +1,5 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 
 /** What the compiler agent is doing right now. Always driven by real app state. */
 export type OrbState = "idle" | "listening" | "thinking" | "speaking" | "done" | "error";
@@ -13,10 +14,12 @@ type OrbProps = {
   /** Lets a caller feed a live microphone level into the orb as the --level custom property. */
   orbRef?: RefObject<HTMLSpanElement | null>;
   transitionName?: string;
+  /** Counts real events that just completed (a cue saved, a review recorded). Each increase plays one short acknowledgement. */
+  ack?: number;
 };
 
 /** The agent, drawn in code: a shaded sphere of rotating colour with three orbiting rings. */
-export function Orb({ state = "idle", size = "hero", orbRef, transitionName }: OrbProps) {
+export function Orb({ state = "idle", size = "hero", orbRef, transitionName, ack = 0 }: OrbProps) {
   const own = useRef<HTMLSpanElement>(null);
   const ref = orbRef ?? own;
   useEffect(() => {
@@ -37,6 +40,13 @@ export function Orb({ state = "idle", size = "hero", orbRef, transitionName }: O
     window.addEventListener("pointermove", lean, { passive: true });
     return () => { window.removeEventListener("pointermove", lean); cancelAnimationFrame(frame); };
   }, [ref, size]);
+  useEffect(() => {
+    const orb = ref.current;
+    if (!ack || !orb) return;
+    orb.setAttribute("data-ack", "");
+    const timer = setTimeout(() => orb.removeAttribute("data-ack"), 900);
+    return () => { clearTimeout(timer); orb.removeAttribute("data-ack"); };
+  }, [ack, ref]);
   return (
     <span ref={ref} className={`orb orb-${size}`} data-state={state} aria-hidden="true"
       style={transitionName ? { viewTransitionName: transitionName } : undefined}>
@@ -50,23 +60,43 @@ export function Orb({ state = "idle", size = "hero", orbRef, transitionName }: O
   );
 }
 
-type AgentProps = {
-  state?: OrbState;
-  /** The one sentence the agent says: what it understood and what it wants next. */
-  line: string;
-  /** The real pipeline for a request in flight. Shown as one indeterminate line, never as ticking steps. */
-  pipeline?: string[];
+/** What the agent is saying right now. */
+export type Voice = { state?: OrbState; line: string; pipeline?: string[] };
+
+/** The studio keeps one agent mounted for the whole visit; each stage speaks through it and adds its own controls below it. */
+export const AgentStage = createContext<{
+  say: (voice: Voice) => void;
+  slot: HTMLElement | null;
+  orb: RefObject<HTMLSpanElement | null>;
+} | null>(null);
+
+/** Tells the persistent agent what to say. Renders nothing. */
+export function Say({ state = "idle", line, pipeline }: Voice) {
+  const say = useContext(AgentStage)?.say;
+  const steps = pipeline?.join(" ");
+  // A layout effect, so the sentence changes in the same frame as the stage it belongs to.
+  useLayoutEffect(() => { say?.({ state, line, pipeline: steps ? steps.split(" ") : undefined }); }, [say, state, line, steps]);
+  return null;
+}
+
+/** Puts a stage's own controls (the release gate, the composer) under the persistent agent. */
+export function Rail({ children }: { children: ReactNode }) {
+  const slot = useContext(AgentStage)?.slot;
+  return slot ? createPortal(children, slot) : null;
+}
+
+type AgentProps = Voice & {
+  /** A small agent inside a panel, with its own orb. */
   inline?: boolean;
   orbRef?: RefObject<HTMLSpanElement | null>;
-  children?: ReactNode;
+  ack?: number;
 };
 
-export function Agent({ state = "idle", line, pipeline, inline = false, orbRef, children }: AgentProps) {
-  const Tag = inline ? "div" : "aside";
+export function Agent({ state = "idle", line, pipeline, inline = false, orbRef, ack }: AgentProps) {
   return (
-    <Tag className={inline ? "agent agent-inline" : "agent rail"} aria-label={inline ? undefined : "Compiler agent"} data-state={state}>
+    <div className={inline ? "agent agent-inline" : "agent"} data-state={state}>
       <div className="agent-head">
-        <Orb state={state} size={inline ? "small" : "hero"} orbRef={orbRef} transitionName={inline ? undefined : "agent-orb"} />
+        <Orb state={state} size={inline ? "small" : "hero"} orbRef={orbRef} ack={ack} transitionName={inline ? undefined : "agent-orb"} />
         <div className="agent-voice">
           <p className="agent-state"><i />Compiler agent<span>{stateLabel[state]}</span></p>
           <p className="agent-line" aria-live="polite">
@@ -76,7 +106,6 @@ export function Agent({ state = "idle", line, pipeline, inline = false, orbRef, 
           {pipeline && <p className="pipeline">{pipeline.map((stage, index) => <span key={stage}>{index > 0 && <b aria-hidden="true">·</b>}{stage}</span>)}</p>}
         </div>
       </div>
-      {children}
-    </Tag>
+    </div>
   );
 }

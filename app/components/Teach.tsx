@@ -15,18 +15,27 @@ type Props = {
   onDraft: (payload:unknown)=>boolean;
 };
 
+/** What the agent says about a draft. It reports what the validator really found, never a guess. */
+export function teachLine(graph: Graph, issues: Props["issues"]) {
+  const missing = issues.filter(issue => issue.code === "missing_cue").length;
+  const found = missing ? `I found ${countWord(missing)} ${missing === 1 ? "step" : "steps"} with nothing to look for.`
+    : issues.length ? `I found ${countWord(issues.length)} ${issues.length === 1 ? "thing" : "things"} to fix before release.`
+    : "Every step has something to look for.";
+  return `Here is ${includesSampleSource(graph) ? "a sample lesson" : "your draft"}, ${languageName(graph.sourceLanguage)} to ${languageName(graph.targetLanguage)}. ${found}`;
+}
+
 export default function Teach({ graph, selected, issues, onSelect, onDebug, onDraft }: Props) {
   const source = languageName(graph.sourceLanguage);
   const target = languageName(graph.targetLanguage);
   const anchors = graph.segments.filter(segment => segment.id === selected?.anchor?.segmentId);
   const exactSource = selected?.anchor?.quote.trim() && anchors.length === 1 && anchors[0]!.text.includes(selected.anchor.quote) ? selected.anchor.quote : null;
   const sample = includesSampleSource(graph);
-  const missing = issues.filter(issue => issue.code === "missing_cue").length;
-  // The agent reports what the validator really found, never a guess.
-  const found = missing ? `I found ${countWord(missing)} ${missing === 1 ? "step" : "steps"} with nothing to look for.`
-    : issues.length ? `I found ${countWord(issues.length)} ${issues.length === 1 ? "thing" : "things"} to fix before release.`
-    : "Every step has something to look for.";
-  const line = `Here is ${sample ? "a sample lesson" : "your draft"}, ${source} to ${target}. ${found}`;
+  const line = teachLine(graph, issues);
+  // The transcript shows the selected step's own words first; the rest is one tap away.
+  const [all, setAll] = useState(false);
+  const linked = (segment: Graph["segments"][number]) => [selected?.anchor, selected?.cueAnchor].find(item => item?.segmentId === segment.id);
+  const own = graph.segments.filter(linked);
+  const segments = all || !own.length ? graph.segments : own;
 
   // On a phone the step details are a bottom sheet that opens when a step is chosen.
   const [sheet, setSheet] = useState(false);
@@ -66,7 +75,8 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug, onDr
           <p className="instruction-preview" lang={htmlLanguageTag(graph.targetLanguage)}>{selected.translation || "Translation needed"}</p>
           <div className="preview-source"><span className="eyebrow">{source} · source phrase {selected.anchor?.segmentId && <code>{selected.anchor.segmentId}</code>}</span>{exactSource ? <p lang={htmlLanguageTag(graph.sourceLanguage)}><mark>{exactSource}</mark></p> : <p className="field-note">Source evidence needs review.</p>}</div>
           {selected.cue ? <p className="cue-line" lang={htmlLanguageTag(graph.targetLanguage)}>{selected.cue}</p> : issues.some(issue => issue.nodeId === selected.id && issue.code === "missing_cue") ? <p className="missing-cue">An observable cue is missing. Ask the teacher what the learner should look for.</p> : null}
-          <button type="button" className={issues.some(issue => issue.nodeId === selected.id) ? "btn primary" : "btn secondary"} onClick={() => onDebug(selected.id)}>Inspect this step <Arrow /></button>
+          {/* The agent's own button is the one primary action; in the phone sheet this button takes that role. */}
+          <button type="button" className={sheet && issues.some(issue => issue.nodeId === selected.id) ? "btn primary" : "btn secondary"} onClick={() => onDebug(selected.id)}>Inspect this step <Arrow /></button>
         </section>}
         <section className="panel quiet transcript" aria-labelledby="transcript-heading">
           <header className="panel-head">
@@ -77,9 +87,8 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug, onDr
             ? "This synthetic lesson uses an empty paper parcel. Practice translations are example wording, not independently language-reviewed. Select a step in the map to find its source words."
             : "Select a step in the map to find the teacher’s original words."}</p>
           <ol className="segment-list">
-            {graph.segments.map((segment, index) => {
-              const anchor = [selected?.anchor, selected?.cueAnchor]
-                .find((item) => item?.segmentId === segment.id);
+            {segments.map((segment, index) => {
+              const anchor = linked(segment);
               return (
                 <li className={anchor ? "segment active-segment" : "segment"} key={`${segment.id}-${index}`}>
                   <div className="segment-heading"><code>{segment.id}</code>{anchor && <span>Selected evidence</span>}</div>
@@ -88,6 +97,7 @@ export default function Teach({ graph, selected, issues, onSelect, onDebug, onDr
               );
             })}
           </ol>
+          {own.length > 0 && own.length < graph.segments.length && <button type="button" className="text-button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show selected only" : `Show all ${graph.segments.length} segments`}</button>}
           {!graph.segments.length && <p className="muted">This draft has no source segments.</p>}
         </section>
       </aside>
