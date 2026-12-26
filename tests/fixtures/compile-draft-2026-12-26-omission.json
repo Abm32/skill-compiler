@@ -1,0 +1,166 @@
+{
+ "note": "A draft exactly as the compiler returned it on 2026-12-26 for the built-in Malayalam explanation (sarvam-105b proposal, sarvam-translate wording). Two of the teacher's sentences are in no step. It was compiled before drafts carried the repaired mark.",
+ "schemaVersion": 1,
+ "graph": {
+  "title": "Origami Paper Folding Steps",
+  "sourceLanguage": "ml-IN",
+  "targetLanguage": "en-IN",
+  "segments": [
+   {
+    "id": "s1",
+    "text": "ഒരു ചതുരക്കടലാസ് ഒരു മൂല മുകളിലേക്ക് വരുന്ന വിധം വയ്ക്കുക."
+   },
+   {
+    "id": "s2",
+    "text": "ഇടത്തെയും വലത്തെയും മൂലകൾ നടുവിലേക്ക് മടക്കുക. താഴത്തെ മൂല മുകളിലേക്ക് മടക്കുക. താഴത്തെ മടക്ക് വശങ്ങളിലെ രണ്ട് മടക്കുകൾക്കും മുകളിൽ വരണം."
+   },
+   {
+    "id": "s3",
+    "text": "മേൽമൂല താഴേക്ക് മടക്കി അതിനടിയിൽ തിരുകുക."
+   },
+   {
+    "id": "s4",
+    "text": "മേൽമൂല പുറത്തു കാണുന്നുണ്ടെങ്കിൽ വീണ്ടും തിരുകുക. കാണുന്നില്ലെങ്കിൽ പൊതി ഉയർത്തുക. മേൽമൂല പുറത്തു കാണുന്നുണ്ടോ എന്ന് നോക്കുക."
+   },
+   {
+    "id": "s5",
+    "text": "താഴത്തെ മടക്ക് പതുക്കെ ഉയർത്തി മേൽമൂല കുറച്ചുകൂടി അകത്തേക്ക് തിരുകുക. മേൽമൂല പുറത്തു കാണരുത്."
+   },
+   {
+    "id": "s6",
+    "text": "ഒഴിഞ്ഞ പൊതി അഞ്ച് സെക്കൻഡ് ഉയർത്തിപ്പിടിച്ച് മടക്കുകൾ തുറക്കുന്നുണ്ടോ എന്ന് നോക്കുക."
+   }
+  ],
+  "nodes": [
+   {
+    "id": "step-1",
+    "kind": "start",
+    "instruction": "ഒരു ചതുരക്കടലാസ് ഒരു മൂല മുകളിലേക്ക് വരുന്ന വിധം വയ്ക്കുക.",
+    "cue": "",
+    "translation": "Place a square piece of paper with one corner pointing upwards.",
+    "anchor": {
+     "segmentId": "s1",
+     "quote": "ഒരു ചതുരക്കടലാസ് ഒരു മൂല മുകളിലേക്ക് വരുന്ന വിധം വയ്ക്കുക."
+    }
+   },
+   {
+    "id": "step-2",
+    "kind": "action",
+    "instruction": "ഇടത്തെയും വലത്തെയും മൂലകൾ നടുവിലേക്ക് മടക്കുക.",
+    "cue": "",
+    "translation": "Fold the left and right corners towards the middle.",
+    "anchor": {
+     "segmentId": "s2",
+     "quote": "ഇടത്തെയും വലത്തെയും മൂലകൾ നടുവിലേക്ക് മടക്കുക."
+    }
+   },
+   {
+    "id": "step-3",
+    "kind": "action",
+    "instruction": "താഴത്തെ മൂല മുകളിലേക്ക് മടക്കുക.",
+    "cue": "",
+    "translation": "Fold the bottom corner upwards.",
+    "anchor": {
+     "segmentId": "s2",
+     "quote": "താഴത്തെ മൂല മുകളിലേക്ക് മടക്കുക."
+    }
+   },
+   {
+    "id": "step-4",
+    "kind": "action",
+    "instruction": "താഴത്തെ മടക്ക് വശങ്ങളിലെ രണ്ട് മടക്കുകൾക്കും മുകളിൽ വരണം.",
+    "cue": "",
+    "translation": "The bottom fold should be above the two folds on the sides.",
+    "anchor": {
+     "segmentId": "s2",
+     "quote": "താഴത്തെ മടക്ക് വശങ്ങളിലെ രണ്ട് മടക്കുകൾക്കും മുകളിൽ വരണം."
+    }
+   },
+   {
+    "id": "step-5",
+    "kind": "action",
+    "instruction": "മേൽമൂല താഴേക്ക് മടക്കി അതിനടിയിൽ തിരുകുക.",
+    "cue": "",
+    "translation": "Fold the top corner downwards and tuck it under.",
+    "anchor": {
+     "segmentId": "s3",
+     "quote": "മേൽമൂല താഴേക്ക് മടക്കി അതിനടിയിൽ തിരുകുക."
+    }
+   },
+   {
+    "id": "step-6",
+    "kind": "action",
+    "instruction": "മേൽമൂല പുറത്തു കാണുന്നുണ്ടെങ്കിൽ വീണ്ടും തിരുകുക.",
+    "cue": "If it is not visible, lift the envelope.",
+    "translation": "If the top corner is visible, tuck it in again.",
+    "anchor": {
+     "segmentId": "s4",
+     "quote": "മേൽമൂല പുറത്തു കാണുന്നുണ്ടെങ്കിൽ വീണ്ടും തിരുകുക."
+    },
+    "cueAnchor": {
+     "segmentId": "s4",
+     "quote": "കാണുന്നില്ലെങ്കിൽ പൊതി ഉയർത്തുക."
+    }
+   },
+   {
+    "id": "step-7",
+    "kind": "action",
+    "instruction": "താഴത്തെ മടക്ക് പതുക്കെ ഉയർത്തി മേൽമൂല കുറച്ചുകൂടി അകത്തേക്ക് തിരുകുക.",
+    "cue": "",
+    "translation": "Gently lift the bottom fold and tuck the top corner a little further in.",
+    "anchor": {
+     "segmentId": "s5",
+     "quote": "താഴത്തെ മടക്ക് പതുക്കെ ഉയർത്തി മേൽമൂല കുറച്ചുകൂടി അകത്തേക്ക് തിരുകുക."
+    }
+   },
+   {
+    "id": "step-8",
+    "kind": "finish",
+    "instruction": "ഒഴിഞ്ഞ പൊതി അഞ്ച് സെക്കൻഡ് ഉയർത്തിപ്പിടിച്ച് മടക്കുകൾ തുറക്കുന്നുണ്ടോ എന്ന് നോക്കുക.",
+    "cue": "",
+    "translation": "Hold the empty envelope for five seconds and see if the folds open.",
+    "anchor": {
+     "segmentId": "s6",
+     "quote": "ഒഴിഞ്ഞ പൊതി അഞ്ച് സെക്കൻഡ് ഉയർത്തിപ്പിടിച്ച് മടക്കുകൾ തുറക്കുന്നുണ്ടോ എന്ന് നോക്കുക."
+    }
+   }
+  ],
+  "edges": [
+   {
+    "from": "step-1",
+    "to": "step-2",
+    "label": ""
+   },
+   {
+    "from": "step-2",
+    "to": "step-3",
+    "label": ""
+   },
+   {
+    "from": "step-3",
+    "to": "step-4",
+    "label": ""
+   },
+   {
+    "from": "step-4",
+    "to": "step-5",
+    "label": ""
+   },
+   {
+    "from": "step-5",
+    "to": "step-6",
+    "label": ""
+   },
+   {
+    "from": "step-6",
+    "to": "step-7",
+    "label": ""
+   },
+   {
+    "from": "step-7",
+    "to": "step-8",
+    "label": ""
+   }
+  ]
+ }
+}

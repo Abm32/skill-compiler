@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { graphRevision, parseGraph, validateGraph } from "./graph.ts";
+import { graphRevision, parseGraph, unusedSource, validateGraph } from "./graph.ts";
 import type { Graph, Issue } from "./graph.ts";
 import { paperParcelDraft } from "./fixture.ts";
 import type { StudioLanguage } from "./languages.ts";
 export { exampleCorrection } from "./fixture.ts";
 
 type ReviewKind = "source" | "translation";
-type Review = Record<ReviewKind, string | null>;
+/** `structure` is the teacher's word that a repaired or incomplete draft is still the lesson they teach. */
+type Review = Record<ReviewKind, string | null> & { structure?: string | null };
 export type Project = {
   draft: Graph;
   review: Review;
@@ -85,15 +86,26 @@ export function editTranslation(p: Project, nodeId: string, value: string): Proj
   });
 }
 
-export function reviewDraft(p: Project, kind: ReviewKind): Project {
+const structureMessage = "Confirm the note on this draft: words of the teacher that no step quotes, or steps laid out again in spoken order.";
+/**
+ * A draft whose steps the compiler laid out again, or one that leaves some of the teacher's words
+ * out of every step, may have lost a branch or an instruction. Only the teacher can say it has not.
+ */
+function structureUnconfirmed(p: Project): boolean {
+  return (p.draft.repaired === true || unusedSource(p.draft).length > 0) && p.review.structure !== graphRevision(p.draft);
+}
+
+export function reviewDraft(p: Project, kind: ReviewKind | "structure"): Project {
   const issue = validateGraph(p.draft)[0];
   if (issue) throw new Error(issue.message);
+  if (kind !== "structure" && structureUnconfirmed(p)) throw new Error(structureMessage);
   return { ...p, review: { ...p.review, [kind]: graphRevision(p.draft) } };
 }
 
 export function releaseIssues(p: Project): Issue[] {
   const issues = validateGraph(p.draft);
   const revision = graphRevision(p.draft);
+  if (structureUnconfirmed(p)) issues.push({ code: "STRUCTURE_REVIEW_REQUIRED", field: "structure", message: structureMessage });
   for (const kind of ["source", "translation"] as const) {
     if (p.review[kind] !== revision) issues.push({
       code: kind === "source" ? "SOURCE_REVIEW_REQUIRED" : "TRANSLATION_REVIEW_REQUIRED",
@@ -149,7 +161,7 @@ export function importDraft(json: string): Project {
 
 const savedProject = z.strictObject({
   draft: z.unknown(),
-  review: z.strictObject({ source: z.string().nullable(), translation: z.string().nullable() }),
+  review: z.strictObject({ source: z.string().nullable(), translation: z.string().nullable(), structure: z.string().nullable().optional() }),
   releases: z.array(z.strictObject({ version: z.number().int().positive(), graph: z.unknown() })).max(maxReleases),
   reports: z.array(z.strictObject({ version: z.number().int().positive(), nodeId: z.string(), message: z.string().trim().min(1).max(maxReportChars) })).max(maxReports),
 });
@@ -169,6 +181,7 @@ export function restoreProject(json: string): Project {
   const result: Project = { draft, releases, reports: saved.reports, review: {
     source: saved.review.source === revision ? revision : null,
     translation: saved.review.translation === revision ? revision : null,
+    ...(saved.review.structure === revision ? { structure: revision } : {}),
   } };
   for (const report of result.reports) requireNode(requireRelease(result, report.version).graph, report.nodeId);
   return result;
