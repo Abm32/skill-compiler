@@ -61,7 +61,9 @@ A voice check-in through Sarvam Voice Agents on 26 December 2026, with one synth
 
 [The screen recording of that session](docs/media/voice-checkin-real-session.mp4) (42 seconds, no sound) was made before the fix and shows the repeated half at the end.
 
-A second example, from the Teacher QA agent inside Cowork: its first review quoted the English translations instead of the teacher's words. After the prompt required source quotes it quoted the Malayalam source, but that rerun no longer listed the deliberately empty cue. Single runs like these are why a reviewer's suggestions are treated as candidates and never as approval.
+A new lesson, also on 26 December: a seven-sentence Hindi explanation of threading a needle, invented for the test, went through Teach, Debug and Learn on the hosted site in a scripted browser, with no person taking part. Sarvam Translate changed the meaning of five of the seven steps (one hand-span became "one of the walls"), and Sarvam 105B twice returned a choice with only one way out, which left a draft that could not be published. The translations were caught at the review step and rewritten; the structure fault is now repaired when a draft comes back. The lesson was released, three novice-style questions were pinned to their steps, and the repair became v2. [The full account, with screens](docs/skill-labs.md#one-new-lesson-end-to-end-2026-12-26-hosted-site-no-people).
+
+Another example, from the Teacher QA agent inside Cowork: its first review quoted the English translations instead of the teacher's words. After the prompt required source quotes it quoted the Malayalam source, but that rerun no longer listed the deliberately empty cue. Single runs like these are why a reviewer's suggestions are treated as candidates and never as approval.
 
 ## Why the missing cue?
 
