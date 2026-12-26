@@ -184,3 +184,44 @@ test("without a clipboard the request can be copied by hand, and an unusable rep
   await expect(page.getByTestId("review-dropped")).toHaveText("1 returned item was dropped: 1 quote not in the original words.");
   expect(network).toEqual([]);
 });
+
+test("a reply that fills the box is refused as cut short, and prose with its own braces is refused, with nothing shown",async({page})=>{
+  await page.goto("./");
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  const seen=watchNetwork(page), before=await gate(page);
+  await page.getByRole("button",{name:"Copy review request"}).click();
+  const id=requestIdOf(await page.getByTestId("review-request").inputValue());
+  const box=page.getByTestId("review-reply");
+  await expect(box).toHaveAttribute("maxlength","20000");
+
+  // Far over the limit, and valid if read whole: 400 copies of a usable item under the right ID.
+  const long=answer(id,Array.from({length:400},()=>valid));
+  expect(long.length).toBeGreaterThan(40_000);
+  await box.fill(long);
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(status(page)).toContainText("reaches the limit of 20,000 characters");
+  await expect(panel(page)).toHaveCount(0);
+  // The same reply as the box would hold it after a real paste: cut at the limit.
+  await box.fill(long.slice(0,20_000));
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(status(page)).toContainText("reaches the limit of 20,000 characters");
+  await expect(panel(page)).toHaveCount(0);
+
+  // Prose with braces of its own around a correct answer hides the ID.
+  await box.fill("I marked each one {like this}.\n"+answer(id,[valid]));
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(status(page)).toContainText("does not repeat this request's ID");
+  await expect(panel(page)).toHaveCount(0);
+  // Prose with square brackets keeps the ID but leaves no readable list: the panel says so and shows no item.
+  await box.fill(answer(id,[valid])+"\n[end of review]");
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(panel(page)).toContainText("The reply held no list of suggestions.");
+  await expect(panel(page).getByRole("listitem")).toHaveCount(0);
+  // The same answer with clean prose around it is read.
+  await box.fill("Here is my review.\n"+answer(id,[valid])+"\nThe teacher decides.");
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(panel(page).getByRole("listitem")).toHaveCount(1);
+
+  expect(await gate(page)).toEqual(before);
+  expect(seen).toEqual([]);
+});
