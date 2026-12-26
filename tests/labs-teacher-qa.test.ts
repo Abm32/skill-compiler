@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {paperParcelDraft} from "../src/fixture.ts";
 import {graphRevision} from "../src/graph.ts";
@@ -113,4 +114,15 @@ test("a review request can name an ID, and only a reply in the requested shape r
   // The suggestions of a reply in the requested shape are checked exactly like a bare list.
   assert.deepEqual(teacherQaResult(graph,reply),{graphRevision:graphRevision(graph),candidates:[first],rejected:{}});
   assert.deepEqual(parseTeacherQaReply(JSON.stringify({requestId:id,suggestions:[]}),graph),{candidates:[],rejected:{}});
+});
+
+test("the reply the real Cowork reviewer gave on 2026-12-26 repeats its request ID and passes every quote check", () => {
+  // Copied unchanged from Cowork after one manual run on the synthetic draft. Nothing here reaches Sarvam.
+  const reply=readFileSync(new URL("./fixtures/cowork-reply-2026-12-26.json",import.meta.url),"utf8");
+  assert.equal(replyRequestId(reply),"rq-61531c52f29ffa92");
+  const result=teacherQaResult(graph,reply);
+  assert.deepEqual(result.rejected,{});
+  assert.deepEqual(result.candidates.map(candidate=>candidate.segmentId),["source-tuck","source-check","source-fold"]);
+  for(const candidate of result.candidates)assert.ok(graph.segments.find(segment=>segment.id===candidate.segmentId)!.text.includes(candidate.quote));
+  assert.match(result.candidates[0]!.concern,/no cue/);
 });
