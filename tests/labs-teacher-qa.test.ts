@@ -126,3 +126,40 @@ test("the reply the real Cowork reviewer gave on 2026-12-26 repeats its request 
   for(const candidate of result.candidates)assert.ok(graph.segments.find(segment=>segment.id===candidate.segmentId)!.text.includes(candidate.quote));
   assert.match(result.candidates[0]!.concern,/no cue/);
 });
+
+test("prose with its own braces or brackets makes a reply unreadable, never mis-read", () => {
+  const id="rq-0123456789abcdef", reply=JSON.stringify({requestId:id,suggestions:[first]});
+  // Clean prose and a code fence around the object are fine.
+  for(const wrapped of ["Here is my review.\n"+reply+"\nThe teacher decides.","```json\n"+reply+"\n```"]){
+    assert.equal(replyRequestId(wrapped),id);
+    assert.deepEqual(parseTeacherQaReply(wrapped,graph).candidates,[first]);
+  }
+  // A brace in the prose, before or after, hides the ID: the screen refuses the reply before any quote is read.
+  for(const braces of ["I used {curly} notes.\n"+reply,reply+"\nSee {segment} for details.",reply+"\n"+reply])assert.equal(replyRequestId(braces),undefined);
+  // A square bracket in the prose leaves the ID readable but the list unreadable: zero suggestions, with the reason.
+  for(const brackets of ["[Review]\n"+reply,reply+"\n[end of review]"]){
+    assert.equal(replyRequestId(brackets),id);
+    assert.deepEqual(parseTeacherQaReply(brackets,graph),{candidates:[],rejected:{},reason:"no_json_list"});
+  }
+});
+
+test("a very long reply is still capped at three checked items, and a reply cut short repeats no ID", () => {
+  const id="rq-0123456789abcdef";
+  const many=JSON.stringify({requestId:id,suggestions:Array.from({length:2000},(_,index)=>({...first,concern:"Check "+index+". "+"x".repeat(100)}))});
+  assert.ok(many.length>200_000);
+  assert.equal(replyRequestId(many),id);
+  // Two thousand different concerns: the first three are kept, the rest are counted, not shown.
+  const result=parseTeacherQaReply(many,graph);
+  assert.equal(result.candidates.length,3);
+  assert.deepEqual(result.rejected,{over_limit:1997});
+  // The same item repeated is one suggestion.
+  const repeated=parseTeacherQaReply(JSON.stringify({requestId:id,suggestions:Array.from({length:900},()=>first)}),graph);
+  assert.deepEqual(repeated,{candidates:[first],rejected:{duplicate:899}});
+  // One concern far over the limit is cut to the limit, not shown whole.
+  const [long]=parseTeacherQaReply(JSON.stringify([{...first,concern:"y".repeat(50_000)}]),graph).candidates;
+  assert.ok(long!.concern.length<1000);
+  // What a size-limited box leaves of a long reply: no closing brace, so no ID and no list.
+  const cut=many.slice(0,20_000);
+  assert.equal(replyRequestId(cut),undefined);
+  assert.deepEqual(parseTeacherQaReply(cut,graph),{candidates:[],rejected:{},reason:"no_json_list"});
+});
