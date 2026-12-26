@@ -18,7 +18,7 @@ const droppedBecause: Record<TeacherQaRejection, string> = {
   malformed: "malformed",
   invalid_concern: "unusable concern",
 };
-type Outcome = { kind: "none" | "refused" | "discarded" | "other_request" | "no_request_id" } | { kind: "result"; result: TeacherQaResult };
+type Outcome = { kind: "none" | "refused" | "discarded" | "other_request" | "no_request_id" | "too_long" } | { kind: "result"; result: TeacherQaResult };
 
 function bringIntoView(panel: Element | null) {
   const top = panel?.getBoundingClientRect().top ?? 0;
@@ -53,6 +53,8 @@ export function useOutsideReview(graph: Graph) {
   function check() {
     // A reply is only checked against the exact draft its request was copied from, and only when it repeats that request's ID.
     if (request?.revision !== revision) { setOutcome({ kind: "refused" }); return; }
+    // The box stops at the limit, so a reply that fills it was probably cut short and cannot be trusted whole.
+    if (reply.length >= maxReplyChars) { setOutcome({ kind: "too_long" }); return; }
     const echoed = replyRequestId(reply);
     setOutcome(echoed === request.id ? { kind: "result", result: teacherQaResult(graph, reply) } : { kind: echoed ? "other_request" : "no_request_id" });
   }
@@ -65,6 +67,7 @@ export function useOutsideReview(graph: Graph) {
       : outcome.kind === "refused" ? "Reply not checked: the draft changed after the request was copied. Copy the request again and ask the reviewer afresh."
       : outcome.kind === "other_request" ? "Reply not checked: it carries a different request ID, so it answers another request. Paste the reply to the request shown above, or copy the request again and ask afresh."
       : outcome.kind === "no_request_id" ? "Reply not checked: it does not repeat this request's ID. Ask the reviewer to answer in the format the request describes."
+      : outcome.kind === "too_long" ? "Reply not checked: it reaches the limit of " + maxReplyChars.toLocaleString("en") + " characters, so it may have been cut short. Ask the reviewer for the JSON answer only."
       : outcome.kind === "result" ? "Reply checked. See Outside reviewer suggestions."
       : outdated ? "The draft changed after this request was copied. Copy the request again before asking for a review."
       : !request ? ""
