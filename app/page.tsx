@@ -101,7 +101,9 @@ export default function Home() {
   function acceptOperatorDraft(payload:unknown){
     if(epoch.current!==studioEpoch)return false;
     if(project.releases.length>0&&!window.confirm("Replace this local studio with a new unreviewed draft? Export your history first if needed."))return false;
-    try{const p=importDraft(JSON.stringify(payload));replaceStudio(p,p.draft.nodes[0]?.id??"","Sarvam proposal imported as an unreviewed draft.");return true;}catch(e){note(e instanceof Error?e.message:"Invalid draft.",true);return false;}
+    try{const p=importDraft(JSON.stringify(payload));replaceStudio(p,p.draft.nodes[0]?.id??"",p.draft.repaired
+      ?"Sarvam proposal imported as an unreviewed draft, repaired. Its structure had a fault, so the steps are in the order you spoke and any choice or retry is a plain sentence."
+      :"Sarvam proposal imported as an unreviewed draft. Check that the steps are in the order you teach them.");return true;}catch(e){note(e instanceof Error?e.message:"Invalid draft.",true);return false;}
   }
   async function loadFile(e:ChangeEvent<HTMLInputElement>){
     const file=e.target.files?.[0];e.target.value="";

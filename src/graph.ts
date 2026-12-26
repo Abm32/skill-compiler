@@ -23,6 +23,9 @@ const graphSchema = z.object({
   segments: z.array(segmentSchema),
   nodes: z.array(stepSchema),
   edges: z.array(edgeSchema),
+  // Set by the compiler when a proposal could not be used as drawn and its steps were laid out in
+  // spoken order. It records where the draft came from, so it is not part of a revision.
+  repaired: z.literal(true).optional(),
 }).strict();
 
 export type Graph = z.infer<typeof graphSchema>;
@@ -321,7 +324,9 @@ export function diffGraphs(before: Graph, after: Graph): {
  * else on a review screen would show that it is gone.
  */
 export function unusedSource(graph: Graph): string[] {
-  return graph.segments.flatMap(segment => {
+  // A clarification the teacher typed in Debug and later replaced stays in the draft as a segment.
+  // It was never part of the explanation that was compiled, so it is not a missing instruction.
+  return graph.segments.filter(segment => !/^clarification-\d+$/u.test(segment.id)).flatMap(segment => {
     let rest = segment.text;
     for (const node of graph.nodes) {
       for (const anchor of [node.anchor, node.cueAnchor]) {

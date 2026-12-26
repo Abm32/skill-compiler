@@ -73,7 +73,7 @@ type Proposal = z.infer<typeof proposal>;
  * missing cues is kept as it came. Any other is laid out as plain steps in the order the teacher
  * spoke, each sentence once. Call after every quote has been found in its segment.
  */
-function repairStructure(proposed: Proposal, segments: Graph['segments']): Pick<Proposal, 'nodes' | 'edges'> {
+function repairStructure(proposed: Proposal, segments: Graph['segments']): Pick<Proposal, 'nodes' | 'edges'> & { repaired?: true } {
   const within = (part: Proposal['nodes'][number]['anchor'], whole: Proposal['nodes'][number]['anchor']) =>
     part.segmentId === whole.segmentId && whole.quote.includes(part.quote);
   // A cue quoted from inside its own instruction tells the learner nothing new to look for.
@@ -103,7 +103,8 @@ function repairStructure(proposed: Proposal, segments: Graph['segments']): Pick<
       ...node, id: 'step-' + (index + 1),
       kind: index === 0 ? 'start' as const : index === all.length - 1 ? 'finish' as const : 'action' as const,
     }));
-  return { nodes: ordered, edges: ordered.slice(1).map((node, index) => ({ from: ordered[index]!.id, to: node.id, label: '' })) };
+  // Marked, so the studio can say so and ask the teacher before release: a branch may be gone.
+  return { repaired: true, nodes: ordered, edges: ordered.slice(1).map((node, index) => ({ from: ordered[index]!.id, to: node.id, label: '' })) };
 }
 
 type Endpoint = '/speech-to-text' | '/v2/chat/completions' | '/translate' | '/text-to-speech';
@@ -275,9 +276,9 @@ export class Sarvam {
     if (proposed.nodes.length > 12 || quotedChars > 4_600) {
       throw new OperatorError('This explanation has more steps than one lesson holds. Split it into two lessons of up to twelve steps.');
     }
-    const { nodes, edges } = repairStructure(proposed, segments);
+    const { nodes, edges, repaired } = repairStructure(proposed, segments);
     const graph = readGraph({
-      title: proposed.title, sourceLanguage, targetLanguage, segments, edges,
+      title: proposed.title, sourceLanguage, targetLanguage, segments, edges, ...(repaired ? { repaired } : {}),
       nodes: nodes.map(node => ({
         ...node, instruction: node.anchor.quote, cue: '', translation: '',
       })),

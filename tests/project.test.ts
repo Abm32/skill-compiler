@@ -4,7 +4,8 @@ import {
   createProject, editCue, editTranslation, exampleCorrection, exportDraft, exportRelease, importDraft,
   publish, releaseIssues, reportStuck, restoreProject, reviewDraft,
 } from "../src/project.ts";
-import { diffGraphs, graphRevision } from "../src/graph.ts";
+import { readFileSync } from "node:fs";
+import { diffGraphs, graphRevision, unusedSource } from "../src/graph.ts";
 
 const repair = () => {
   const c = exampleCorrection;
@@ -71,4 +72,52 @@ test("oversize report and invalid restore history are rejected", () => {
   const wrong = structuredClone(p);
   wrong.releases[0]!.version = 2;
   assert.throws(() => restoreProject(JSON.stringify(wrong)));
+});
+
+const needsConfirming = (p: ReturnType<typeof createProject>) => releaseIssues(p).some(issue => issue.code === "STRUCTURE_REVIEW_REQUIRED");
+test("a draft that leaves the teacher's words out of every step is not reviewed or published until the teacher confirms it", () => {
+  const file = readFileSync(new URL("./fixtures/compile-draft-2026-12-26-omission.json", import.meta.url), "utf8");
+  const imported = importDraft(file);
+  assert.deepEqual(unusedSource(imported.draft), ["മേൽമൂല പുറത്തു കാണുന്നുണ്ടോ എന്ന് നോക്കുക.", "മേൽമൂല പുറത്തു കാണരുത്."]);
+  // Nothing is confirmed while the draft still has findings.
+  assert.throws(() => reviewDraft(imported, "structure"), /cue/);
+  let p = imported;
+  for (const id of ["step-2", "step-3", "step-4", "step-5", "step-7"]) p = editCue(p, id, "കാണേണ്ടത് " + id, "What to see at " + id);
+  assert.deepEqual(releaseIssues(p).map(issue => issue.code), ["STRUCTURE_REVIEW_REQUIRED", "SOURCE_REVIEW_REQUIRED", "TRANSLATION_REVIEW_REQUIRED"]);
+  assert.throws(() => reviewDraft(p, "source"), /no step quotes/);
+  assert.throws(() => reviewDraft(p, "translation"), /no step quotes/);
+  assert.throws(() => publish(p), /no step quotes/);
+  const confirmed = reviewDraft(p, "structure");
+  assert.ok(!needsConfirming(confirmed));
+  assert.throws(() => publish(confirmed), /Review the original/);
+  assert.equal(publish(approve(confirmed)).releases.length, 1);
+  // The confirmation is for one revision: any edit asks for it again, and the words are still listed.
+  const edited = editTranslation(approve(confirmed), "step-2", "Fold both side corners to the middle.");
+  assert.ok(needsConfirming(edited));
+  assert.equal(unusedSource(edited.draft).length, 2);
+  // A saved studio keeps the confirmation only for the revision it was given for.
+  assert.ok(!needsConfirming(restoreProject(JSON.stringify(confirmed))));
+  assert.ok(needsConfirming(restoreProject(JSON.stringify({ ...confirmed, review: { ...confirmed.review, structure: "another revision" } }))));
+  assert.ok(needsConfirming(restoreProject(JSON.stringify({ ...confirmed, review: { source: null, translation: null } }))));
+});
+test("a draft the compiler repaired keeps its mark and needs the same confirmation; an unmarked, fully quoted draft needs none", () => {
+  const sample = repair();
+  assert.deepEqual(unusedSource(sample.draft), []);
+  assert.ok(!needsConfirming(sample));
+  const repaired = importDraft(JSON.stringify({ schemaVersion: 1, graph: { ...sample.draft, repaired: true } }));
+  assert.equal(repaired.draft.repaired, true);
+  assert.equal(graphRevision(repaired.draft), graphRevision(sample.draft), "the mark says where a draft came from; it is not content");
+  assert.equal(releaseIssues(repaired)[0]!.code, "STRUCTURE_REVIEW_REQUIRED");
+  assert.throws(() => reviewDraft(repaired, "source"), /spoken order/);
+  assert.throws(() => publish(repaired), /spoken order/);
+  const released = publish(approve(reviewDraft(repaired, "structure")));
+  assert.equal(released.releases[0]!.graph.repaired, true);
+  // The mark survives an edit, an export and a saved studio, so the next revision asks again.
+  const next = editTranslation(released, exampleCorrection.nodeId, "Tuck the top point under the fold.");
+  assert.equal(next.draft.repaired, true);
+  assert.ok(needsConfirming(next));
+  assert.equal(importDraft(exportDraft(next)).draft.repaired, true);
+  assert.equal(restoreProject(JSON.stringify(next)).draft.repaired, true);
+  // Only the compiler's own mark is accepted.
+  assert.throws(() => importDraft(JSON.stringify({ schemaVersion: 1, graph: { ...sample.draft, repaired: false } })));
 });

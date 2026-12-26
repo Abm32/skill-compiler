@@ -165,6 +165,7 @@ test("the structure Sarvam proposed for a Hindi lesson on 2026-12-26 becomes a d
   assert.deepEqual(graph.nodes.map(node=>node.kind),["start","action","action","action","action","action","finish"]);
   assert.deepEqual(graph.nodes.map(node=>node.id),[1,2,3,4,5,6,7].map(n=>"step-"+n));
   assert.ok(graph.edges.every(edge=>edge.label===""));
+  assert.equal(graph.repaired,true,"the draft says its structure is the compiler's, not Sarvam's");
   // What is left is only what Debug can repair: a cue for each middle step.
   assert.deepEqual(validateGraph(graph).map(issue=>issue.code+" "+issue.nodeId),[2,3,4,5,6].map(n=>"missing_cue step-"+n));
 });
@@ -180,6 +181,7 @@ test("a proposal with a sound branch keeps it; one with a fault Debug cannot fix
   const sound=await compile(branch);
   assert.deepEqual(sound.nodes.map(node=>node.id+":"+node.kind),["a:start","b:choice","c:action","d:finish"]);
   assert.deepEqual(sound.edges.map(edge=>edge.label),["","no","yes",""]);
+  assert.equal(sound.repaired,undefined);
   const plain=["step-1:start","step-2:action","step-3:action","step-4:finish"];
   for(const [fault,edges] of [
     ["a branch with no label",branch.map(edge=>edge.label==="no"?{...edge,label:" "}:edge)],
@@ -189,6 +191,7 @@ test("a proposal with a sound branch keeps it; one with a fault Debug cannot fix
   ] as const){
     const graph=await compile([...edges]);
     assert.deepEqual(graph.nodes.map(node=>node.id+":"+node.kind),plain,fault);
+    assert.equal(graph.repaired,true,fault);
     assert.deepEqual(graph.nodes.map(node=>node.instruction),["ഒന്ന്.","രണ്ട്.","മൂന്ന്.","നാല്."],fault);
     assert.deepEqual(validateGraph(graph).map(issue=>issue.code+" "+issue.nodeId),["missing_cue step-2","missing_cue step-3"],fault);
   }
@@ -255,6 +258,7 @@ test("every later proposal Sarvam returned on 2026-12-26 becomes a draft with on
       assert.equal(new Set(quotes).size,quotes.length,"no sentence is two steps");
       assert.ok(graph.nodes.every(node=>!node.cueAnchor||!node.instruction.includes(node.cueAnchor.quote)),"no cue quotes its own instruction");
       assert.deepEqual(graph.nodes.map(node=>node.id),graph.nodes.map((_,index)=>"step-"+(index+1)));
+      assert.equal(graph.repaired,true);
       if(lesson===later.hindi) assert.equal(quotes.join(" "),lesson.transcript,"all seven sentences, each once, in spoken order");
     }
   }

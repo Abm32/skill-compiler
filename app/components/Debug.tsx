@@ -15,7 +15,7 @@ type Props = {
   onSelect: (id: string) => void;
   onSaveCue: (id: string, source: string, translation: string) => void;
   onSaveTranslation: (id: string, translation: string) => void;
-  onReview: (kind: "source" | "translation") => void;
+  onReview: (kind: "source" | "translation" | "structure") => void;
   onPublish: () => void;
   onLearn: (version: number) => void;
 };
@@ -73,12 +73,19 @@ function TranslationEditor({ node, language, onSave }: {
   );
 }
 
-function EvidenceComparison({ graph }: { graph: Graph }) {
+/** `confirmed` is the teacher's word for this revision; `locked` while the draft still has findings. */
+function EvidenceComparison({ graph, confirmed, locked, onConfirm }: { graph: Graph; confirmed: boolean; locked: boolean; onConfirm: () => void }) {
   const unused = unusedSource(graph);
   return (<>
-    {unused.length > 0 && <div className="unused-source" data-testid="unused-source" role="note">
-      <p className="field-note"><strong>Not in any step.</strong> No step or cue quotes these words of the teacher. If one of them is an instruction, compile again or add it to a cue before release.</p>
-      <ul lang={htmlLanguageTag(graph.sourceLanguage)}>{unused.map((part, index) => <li key={index}>{part}</li>)}</ul>
+    {/* A lost branch or a missing instruction is never taken as settled: the teacher has to say so. */}
+    {(graph.repaired || unused.length > 0) && <div className="unused-source" data-testid="structure-note" role="note">
+      {graph.repaired && <p className="field-note" data-testid="repaired-note"><strong>Steps laid out in spoken order.</strong> Sarvam’s proposal could not be used as drawn, so each step now follows the one before it, in the order you spoke. A choice or a retry you described is now a plain sentence. If the lesson needs that branch, compile again.</p>}
+      {unused.length > 0 && <div data-testid="unused-source">
+        <p className="field-note"><strong>Not in any step.</strong> No step or cue quotes these words of the teacher. If the learner needs one of them, compile again or put it into a step’s cue before you confirm.</p>
+        <ul lang={htmlLanguageTag(graph.sourceLanguage)}>{unused.map((part, index) => <li key={index}>{part}</li>)}</ul>
+      </div>}
+      <button type="button" data-testid="confirm-structure" className={locked || confirmed ? "btn secondary" : "btn primary"}
+        disabled={locked || confirmed} onClick={onConfirm}>{confirmed ? "Confirmed for this revision" : "I have read this. It is the lesson I teach"}</button>
     </div>}
     <details className="disclosure comparison">
       <summary>Compare all {graph.nodes.length} steps</summary>
@@ -109,9 +116,14 @@ function EvidenceComparison({ graph }: { graph: Graph }) {
   </>);
 }
 
+/** "the tuck step", but "step 2" and not "the step 2 step". */
+const theStep = (id: string) => /^step\b/iu.test(stepName(id)) ? stepName(id).toLowerCase() : `the ${stepName(id).toLowerCase()} step`;
+
 function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "project" | "onReview" | "onPublish" | "onLearn">) {
   const issues = releaseIssues(project);
-  const structuralBlockers = issues.some(issue => !["SOURCE_REVIEW_REQUIRED", "TRANSLATION_REVIEW_REQUIRED", "ALREADY_RELEASED"].includes(issue.code));
+  const structuralBlockers = issues.some(issue => !["STRUCTURE_REVIEW_REQUIRED", "SOURCE_REVIEW_REQUIRED", "TRANSLATION_REVIEW_REQUIRED", "ALREADY_RELEASED"].includes(issue.code));
+  // A repaired or incomplete draft is confirmed by the teacher before either language is verified.
+  const unconfirmed = issues.some(issue => issue.code === "STRUCTURE_REVIEW_REQUIRED");
   const latest = project.releases[project.releases.length - 1];
   const version = (latest?.version ?? 0) + 1;
   const released = issues.some(issue => issue.code === "ALREADY_RELEASED");
@@ -128,7 +140,7 @@ function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "pro
     wasAwaiting.current = awaiting;
   }, [awaiting]);
   // Only the next thing to do is dressed as the primary action.
-  const next = (kind: "source" | "translation") => !structuralBlockers && !project.review[kind] && (kind === "source" || !!project.review.source);
+  const next = (kind: "source" | "translation") => !structuralBlockers && !unconfirmed && !project.review[kind] && (kind === "source" || !!project.review.source);
   return (
     <section ref={panel} className={issues.length ? "panel review-panel" : "panel review-panel ready"} aria-labelledby="review-heading">
       {/* Review stays folded until the draft itself is sound, so there is one thing to do at a time. */}
@@ -136,12 +148,12 @@ function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "pro
         <summary><span><span className="eyebrow">Human review</span><h2 id="review-heading">{issues.length ? "Release checks" : "Ready to release"}</h2></span>
           {structuralBlockers && <span className="lang-chip"><Icon name="lock" />Locked</span>}</summary>
         <p className="field-note">Review the exact source and translated steps, including quantities, direction, negation and branch conditions. Each decision applies to this draft revision.</p>
-        <EvidenceComparison graph={project.draft} />
+        <EvidenceComparison graph={project.draft} confirmed={!unconfirmed} locked={structuralBlockers} onConfirm={() => onReview("structure")} />
         <div className="review-actions">
           <div><p><span className={"review-marker "+(project.review.source?"review-done":"")}>{project.review.source?<Icon name="check"/>:"1"}</span> Teacher’s source</p><button type="button" data-testid="review-source" className={next("source") ? "btn primary" : "btn secondary"}
-            disabled={structuralBlockers || !!project.review.source} onClick={() => onReview("source")}>{project.review.source ? "Source verified" : "Verify source"}</button></div>
+            disabled={structuralBlockers || unconfirmed || !!project.review.source} onClick={() => onReview("source")}>{project.review.source ? "Source verified" : "Verify source"}</button></div>
           <div><p><span className={"review-marker "+(project.review.translation?"review-done":"")}>{project.review.translation?<Icon name="check"/>:"2"}</span> Learner translation</p><button type="button" data-testid="review-translation" className={next("translation") ? "btn primary" : "btn secondary"}
-            disabled={structuralBlockers || !!project.review.translation} onClick={() => onReview("translation")}>{project.review.translation ? "Translation verified" : "Verify translation"}</button></div>
+            disabled={structuralBlockers || unconfirmed || !!project.review.translation} onClick={() => onReview("translation")}>{project.review.translation ? "Translation verified" : "Verify translation"}</button></div>
         </div>
         <div className="publish-box">
           <p className="eyebrow">{released ? `Release v${latest!.version} is live` : "Publish a reviewed release"}</p>
@@ -172,7 +184,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
   let state: OrbState = "idle";
   let line: string;
   if (first) line = first.code === "missing_cue" && first.nodeId
-    ? `The ${stepName(first.nodeId).toLowerCase()} step has no visible cue. What should the learner see?`
+    ? `${theStep(first.nodeId).replace(/^./u, letter => letter.toUpperCase())} has no visible cue. What should the learner see?`
     : `${first.message} Fix this before release.`;
   // A stuck learner is work to do, not a finished state: no tick, and the question comes first.
   else if (stuck) line = `A learner got stuck on ${stepName(stuck.nodeId).toLowerCase()} in v${stuck.version}. Read the question, then sharpen the cue.`;
@@ -180,6 +192,9 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
     state = "done";
     line = `v${latest!.version} is released. Open it in Learn, or edit a step to start the next one.`;
   }
+  else if (blocked("STRUCTURE_REVIEW_REQUIRED")) line = graph.repaired
+    ? "Sarvam’s steps had a fault, so I laid them out in the order you spoke. Read the note under Release checks and confirm it."
+    : "Some of your words are in no step. Read the note under Release checks and confirm it.";
   else if (blocked("SOURCE_REVIEW_REQUIRED")) line = "Every step has something to look for. Read the teacher’s words, then verify the source.";
   else if (blocked("TRANSLATION_REVIEW_REQUIRED")) line = "Source verified. Now read the learner wording, then verify the translation.";
   else line = `Both languages are reviewed. Release v${(latest?.version ?? 0) + 1} when you are ready.`;
@@ -199,7 +214,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
           <span className="sr-only">{item.done ? ", done" : index === current ? ", next" : ""}</span>
         </li>)}
       </ol>
-      {first?.nodeId && first.nodeId !== selected?.id && <button type="button" className="btn secondary" onClick={() => onSelect(first.nodeId!)}>Show the {stepName(first.nodeId).toLowerCase()} step <Arrow /></button>}
+      {first?.nodeId && first.nodeId !== selected?.id && <button type="button" className="btn secondary" onClick={() => onSelect(first.nodeId!)}>Show {theStep(first.nodeId)} <Arrow /></button>}
     </Rail>
     <div className={issues.length || stuck ? "surface debug-surface" : "surface debug-surface review-first"}>
       <div className="panel-stack">
@@ -210,6 +225,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
               {graph.nodes.map((node, index) => <option key={`${node.id}-${index}`} value={node.id}>{stepName(node.id)} · {node.kind}</option>)}
             </select>
           </label></header>
+          {graph.repaired && <p className="field-note" data-testid="repaired-label"><span className="lang-chip">Repaired</span> Sarvam’s proposal had a fault. These steps are in the order you spoke, with no branches.</p>}
           <OutsideReview look={outside} />
           {selected && <>
             <div className="step-evidence">
