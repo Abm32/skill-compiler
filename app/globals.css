@@ -821,3 +821,8 @@ footer p { max-width: 760px; }
   .graph-node { translate: -50% 0; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* Teacher words that no step quotes: shown above the step comparison, before any review. */
+.unused-source { margin: 0 0 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--marigold) 45%, transparent); border-radius: 14px; }
+.unused-source .field-note { margin: 0 0 8px; }
+.unused-source ul { margin: 0; padding-left: 18px; line-height: 1.6; }

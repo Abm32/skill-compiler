@@ -1,6 +1,6 @@
 import { htmlLanguageTag } from "../../src/languages";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Graph, validateGraph } from "../../src/graph";
+import { unusedSource, type Graph, type validateGraph } from "../../src/graph";
 import { releaseIssues, type Project } from "../../src/project";
 import { exampleCorrectionFor } from "../../src/fixture";
 import { Rail, Say, type OrbState } from "./Agent";
@@ -74,7 +74,12 @@ function TranslationEditor({ node, language, onSave }: {
 }
 
 function EvidenceComparison({ graph }: { graph: Graph }) {
-  return (
+  const unused = unusedSource(graph);
+  return (<>
+    {unused.length > 0 && <div className="unused-source" data-testid="unused-source" role="note">
+      <p className="field-note"><strong>Not in any step.</strong> No step or cue quotes these words of the teacher. If one of them is an instruction, compile again or add it to a cue before release.</p>
+      <ul lang={htmlLanguageTag(graph.sourceLanguage)}>{unused.map((part, index) => <li key={index}>{part}</li>)}</ul>
+    </div>}
     <details className="disclosure comparison">
       <summary>Compare all {graph.nodes.length} steps</summary>
       <ol className="comparison-list">
@@ -101,7 +106,7 @@ function EvidenceComparison({ graph }: { graph: Graph }) {
         </li>)}
       </ol>
     </details>
-  );
+  </>);
 }
 
 function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "project" | "onReview" | "onPublish" | "onLearn">) {

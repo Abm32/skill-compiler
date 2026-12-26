@@ -109,3 +109,15 @@ test("semantic revision ignores ordering but marks edits and evidence changes", 
   assert.notEqual(graphRevision(g), graphRevision(h));
   assert.deepEqual(diffGraphs(g, h).changed, ["tuck"]);
 });
+test("words of the teacher that no step or cue quotes are listed, and a fully quoted lesson lists none",async()=>{
+  const {unusedSource}=await import("../src/graph.ts");
+  const {paperParcelDraft}=await import("../src/fixture.ts");
+  const whole=paperParcelDraft();
+  assert.deepEqual(unusedSource(whole),[]);
+  // The teacher said one more sentence in the first segment, and no step quotes it.
+  const [first,...others]=whole.segments;
+  const longer={...whole,segments:[{...first!,text:first!.text+" നടുവിൽ മടക്കുക."},...others]};
+  assert.deepEqual(unusedSource(longer),["നടുവിൽ മടക്കുക."]);
+  // Punctuation and spaces between quotes are not words.
+  assert.deepEqual(unusedSource({...whole,segments:whole.segments.map(segment=>({...segment,text:" · "+segment.text+" । "}))}),[]);
+});

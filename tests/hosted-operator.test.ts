@@ -181,9 +181,12 @@ test("the largest compile the adapter can make stays inside its reservation", as
     nodes: Array.from({ length: 8 }, (_, i) => ({
       id: "n" + i, kind: "action",
       anchor: { segmentId: "s1", quote: line.slice(2 * i, 2 * i + 300) },
-      cueAnchor: { segmentId: "s1", quote: line.slice(2 * i + 1, 2 * i + 301) },
+      // Sixteen distinct quotes, 4,600 characters in all: the most the adapter accepts.
+      cueAnchor: { segmentId: "s1", quote: line.slice(2 * i + (i < 7 ? 1 : 201), 2 * i + 301) },
     })),
   };
+  // The first answer misquotes the teacher, so the adapter asks once more.
+  const misquoted = { ...proposal, nodes: proposal.nodes.map(node => ({ ...node, anchor: { ...node.anchor, quote: "x" } })) };
   const clip = Buffer.alloc(44 + 32_000 * 30);
   silentPcmFixture().copy(clip, 0, 0, 44);
   clip.writeUInt32LE(clip.length - 8, 4);
@@ -196,12 +199,14 @@ test("the largest compile the adapter can make stays inside its reservation", as
     if (path === "/speech-to-text") return json({ transcript: line, language_code: "ml-IN" });
     if (path === "/translate") return json({ translated_text: "Synthetic translation." });
     proposalBytes = Buffer.byteLength(String(init?.body));
-    return json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(proposal) } }] });
+    const first = seen.filter(seenPath => seenPath === path).length === 1;
+    return json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(first ? misquoted : proposal) } }] });
   }) as typeof fetch)) });
   const response = await s.post({ consent: true, wavBase64: clip.toString("base64"), sourceLanguage: "ml-IN", targetLanguage: "en-IN" });
   assert.equal(response.status, 200);
   assert.equal(seen.filter(path => path === "/translate").length, 16);
-  assert.equal(s.spent("sc:total"), 245 + Math.ceil(proposalBytes / 100) + 50 + 16 * 300 * 2);
+  assert.equal(seen.filter(path => path === "/v2/chat/completions").length, 2);
+  assert.equal(s.spent("sc:total"), 245 + 2 * (Math.ceil(proposalBytes / 100) + 50) + 4_600 * 2);
   assert.ok(s.spent("sc:total") <= 10_500, "the hold covers the bill, so the refund is never negative");
 });
 

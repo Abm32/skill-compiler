@@ -253,3 +253,20 @@ test("the first screen says who the studio is for and what to press, on Teach on
   await page.getByRole("button",{name:/01 Teach/}).click();
   await expect(band).toBeVisible();
 });
+
+test("Debug lists the teacher's words that no step quotes, and nothing for a fully quoted lesson", async ({page})=>{
+  await page.goto("/");
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("heading",{name:"Release checks"}).click();
+  await expect(page.getByText("Compare all 6 steps")).toBeVisible();
+  await expect(page.getByTestId("unused-source")).toHaveCount(0);
+  // The same lesson, with one more sentence in the transcript that no step uses.
+  const graph=paperParcelDraft();
+  graph.segments[0]!.text+=" നടുവിൽ മടക്കുക.";
+  await page.getByRole("button",{name:"Menu"}).click();
+  await page.locator('input[type=file][accept*="json"]').setInputFiles({name:"draft.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({schemaVersion:1,graph}))});
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("heading",{name:"Release checks"}).click();
+  await expect(page.getByTestId("unused-source")).toContainText("Not in any step.");
+  await expect(page.getByTestId("unused-source").getByRole("listitem")).toHaveText(["നടുവിൽ മടക്കുക."]);
+});

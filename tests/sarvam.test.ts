@@ -49,7 +49,20 @@ test("hallucinated quotes reject before translation or review", async () => {
   let calls=0;
   const sarvam=new Sarvam("test-key",stub(()=>{ calls++; return response(chat(copy)); }));
   await assert.rejects(sarvam.draft(input),/quote does not match/);
-  assert.equal(calls,1);
+  assert.equal(calls,2,"asked once more, then given up, with nothing translated");
+});
+test("a proposal with a wrong quote is discarded and the next one is used",async()=>{
+  const wrong=structuredClone(proposal);
+  wrong.nodes[1]!.anchor.quote="Fold the corner.";
+  const paths:string[]=[];
+  const sarvam=new Sarvam("test-key",stub(url=>{
+    paths.push(new URL(url).pathname);
+    if(url.endsWith("/translate")) return response({translated_text:"Place a square sheet.\nFold the corner."});
+    return response(chat(paths.length===1?wrong:proposal));
+  }));
+  const {graph}=await sarvam.draft(input);
+  assert.deepEqual(paths,["/v2/chat/completions","/v2/chat/completions","/translate"]);
+  assert.deepEqual(graph.nodes.map(node=>node.instruction),proposal.nodes.map(node=>node.anchor.quote));
 });
 test("model may not add approval fields",async()=>{
   const value={...proposal,approved:true};
@@ -155,18 +168,30 @@ test("the structure Sarvam proposed for a Hindi lesson on 2026-12-26 becomes a d
   // What is left is only what Debug can repair: a cue for each middle step.
   assert.deepEqual(validateGraph(graph).map(issue=>issue.code+" "+issue.nodeId),[2,3,4,5,6].map(n=>"missing_cue step-"+n));
 });
-test("a proposal with a real branch keeps its structure; a one-way choice inside it becomes a plain step",async()=>{
+test("a proposal with a sound branch keeps it; one with a fault Debug cannot fix becomes plain steps in spoken order",async()=>{
   const text="ഒന്ന്.\nരണ്ട്.\nമൂന്ന്.\nനാല്.";
   const at=(n:number,quote:string)=>({segmentId:"s"+n,quote});
-  const branched={title:"t",nodes:[
-    {id:"a",kind:"start",anchor:at(1,"ഒന്ന്.")},{id:"b",kind:"choice",anchor:at(2,"രണ്ട്.")},
-    {id:"c",kind:"choice",anchor:at(3,"മൂന്ന്.")},{id:"d",kind:"finish",anchor:at(4,"നാല്.")},
-  ],edges:[{from:"a",to:"b",label:"then"},{from:"b",to:"c",label:"no"},{from:"b",to:"d",label:"yes"},{from:"c",to:"d",label:"then"}]};
-  const sarvam=new Sarvam("test-key",stub(url=>url.endsWith("/v2/chat/completions")?response(chat(branched)):response({translated_text:"x"})));
-  const {graph}=await sarvam.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"});
-  assert.deepEqual(graph.nodes.map(node=>node.id+":"+node.kind),["a:start","b:choice","c:action","d:finish"]);
-  assert.deepEqual(graph.edges.map(edge=>edge.label),["","no","yes",""]);
-  assert.deepEqual(validateGraph(graph).map(issue=>issue.code+" "+issue.nodeId),["missing_cue b","missing_cue c"]);
+  const nodes=[{id:"a",kind:"start",anchor:at(1,"ഒന്ന്.")},{id:"b",kind:"choice",anchor:at(2,"രണ്ട്.")},
+    {id:"c",kind:"action",anchor:at(3,"മൂന്ന്.")},{id:"d",kind:"finish",anchor:at(4,"നാല്.")}];
+  const compile=async(edges:{from:string,to:string,label:string}[])=>(await new Sarvam("test-key",stub((url,options)=>url.endsWith("/v2/chat/completions")
+    ?response(chat({title:"t",nodes,edges})):response({translated_text:JSON.parse(String(options.body)).input.split("\n").map(()=>"x").join("\n")})))
+    .draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"})).graph;
+  const branch=[{from:"a",to:"b",label:"then"},{from:"b",to:"c",label:"no"},{from:"b",to:"d",label:"yes"},{from:"c",to:"d",label:"then"}];
+  const sound=await compile(branch);
+  assert.deepEqual(sound.nodes.map(node=>node.id+":"+node.kind),["a:start","b:choice","c:action","d:finish"]);
+  assert.deepEqual(sound.edges.map(edge=>edge.label),["","no","yes",""]);
+  const plain=["step-1:start","step-2:action","step-3:action","step-4:finish"];
+  for(const [fault,edges] of [
+    ["a branch with no label",branch.map(edge=>edge.label==="no"?{...edge,label:" "}:edge)],
+    ["a choice with one way out",branch.filter(edge=>edge.label!=="yes")],
+    ["a branch that loops back",branch.map(edge=>edge.label==="no"?{...edge,to:"a"}:edge)],
+    ["two branches to one step",branch.map(edge=>edge.label==="no"?{...edge,to:"d"}:edge)],
+  ] as const){
+    const graph=await compile([...edges]);
+    assert.deepEqual(graph.nodes.map(node=>node.id+":"+node.kind),plain,fault);
+    assert.deepEqual(graph.nodes.map(node=>node.instruction),["ഒന്ന്.","രണ്ട്.","മൂന്ന്.","നാല്."],fault);
+    assert.deepEqual(validateGraph(graph).map(issue=>issue.code+" "+issue.nodeId),["missing_cue step-2","missing_cue step-3"],fault);
+  }
 });
 test("a sound proposal is never reordered, even when it differs from the spoken order",async()=>{
   const text="ഒന്ന്.\nരണ്ട്.\nമൂന്ന്.";
@@ -213,4 +238,45 @@ test("a cue the teacher spoke is translated on its own line of the same request"
   const {graph}=await sarvam.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"});
   assert.equal(sent,"ഒന്ന്.\nകാണാം.\nരണ്ട്.");
   assert.deepEqual(graph.nodes.map(node=>[node.translation,node.cue]),[["One.","Seen."],["Two.",""]]);
+});
+test("every later proposal Sarvam returned on 2026-12-26 becomes a draft with only cues left to add",async()=>{
+  const later=JSON.parse(readFileSync(new URL("./fixtures/compile-proposals-2026-12-26-later.json",import.meta.url),"utf8"));
+  const shapes:string[]=[];
+  for(const lesson of [later.hindi,later.malayalam]){
+    for(const proposed of lesson.proposals){
+      const edges=proposed.edges as {from:string,to:string}[];
+      shapes.push(edges.some(edge=>edge.from===edge.to)?"loops to itself":edges.some(edge=>edge.to<edge.from)?"loops back"
+        :new Set(proposed.nodes.map((node:{anchor:{quote:string}})=>node.anchor.quote)).size<proposed.nodes.length?"one sentence twice":"part of a sentence");
+      const sarvam=new Sarvam("test-key",stub((url,options)=>url.endsWith("/v2/chat/completions")?response(chat(proposed))
+        :response({translated_text:JSON.parse(String(options.body)).input.split("\n").map(()=>"x").join("\n")})));
+      const {graph}=await sarvam.draft({transcript:lesson.transcript,sourceLanguage:lesson.sourceLanguage,targetLanguage:"en-IN"});
+      assert.ok(validateGraph(graph).every(issue=>issue.code==="missing_cue"),JSON.stringify(validateGraph(graph)));
+      const quotes=graph.nodes.map(node=>node.instruction);
+      assert.equal(new Set(quotes).size,quotes.length,"no sentence is two steps");
+      assert.ok(graph.nodes.every(node=>!node.cueAnchor||!node.instruction.includes(node.cueAnchor.quote)),"no cue quotes its own instruction");
+      assert.deepEqual(graph.nodes.map(node=>node.id),graph.nodes.map((_,index)=>"step-"+(index+1)));
+      if(lesson===later.hindi) assert.equal(quotes.join(" "),lesson.transcript,"all seven sentences, each once, in spoken order");
+    }
+  }
+  // The fixture holds each kind of fault that was seen.
+  assert.deepEqual([...new Set(shapes)].sort(),["loops back","loops to itself","one sentence twice","part of a sentence"]);
+});
+test("a proposal that quotes more than the hosted hold allows is refused before anything is translated",async()=>{
+  const long=(n:number)=>String.fromCharCode(0x0d15+n).repeat(299)+".";
+  const text=[...Array(12).keys()].map(long).join("\n");
+  const big={title:"t",nodes:[...Array(8).keys()].map(n=>({id:"n"+(n+1),kind:n===0?"start":n===7?"finish":"action",
+    anchor:{segmentId:"s"+(n+1),quote:long(n)},cueAnchor:{segmentId:"s"+(n+5),quote:long(n+4)}})),
+    edges:[...Array(7).keys()].map(n=>({from:"n"+(n+1),to:"n"+(n+2),label:""}))};
+  let translated=0;
+  const sarvam=new Sarvam("test-key",stub(url=>{if(url.endsWith("/translate"))translated++;return response(url.endsWith("/translate")?{translated_text:"x"}:chat(big));}));
+  // Twelve distinct quotes of 300 characters: 3,600, which fits.
+  await sarvam.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"});
+  assert.equal(translated,12);
+  // Sixteen distinct quotes of about 300 characters: over 4,600, which does not.
+  const sixteen=structuredClone(big);
+  sixteen.nodes.forEach((node,n)=>{node.cueAnchor={segmentId:"s"+(n+1),quote:long(n).slice(n+1)};});
+  translated=0;
+  const refused=new Sarvam("test-key",stub(url=>{if(url.endsWith("/translate"))translated++;return response(url.endsWith("/translate")?{translated_text:"x"}:chat(sixteen));}));
+  await assert.rejects(refused.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"}),/more steps than one lesson holds/);
+  assert.equal(translated,0);
 });
