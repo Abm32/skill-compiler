@@ -14,7 +14,7 @@ An authenticated local SDK session must be scoped to the configured agent and au
 
 Optional owner-run CLI for an existing, actual Cowork-created agent: authenticate with the documented `sarvam login` flow and choose the correct workspace, then invoke `sarvam agents run <actual-cowork-agent-id> -` with approved synthetic QA input from a local file. The command can incur workspace credits and stores a session; do not use it in ordinary CI. The Managed Agents create/apply API is not equivalent to Cowork creation. Never commit agent IDs, credentials, outputs with personal material, or claim the workspace agents are configured before checking. Agent status remains setup-required until a real run is observed.
 
-Because Sarvam refuses a direct API or CLI call to this agent ("not deployed"), the app offers only a route by hand: **Copy review request** in Debug gives the text to paste into the Cowork reviewer, and the reviewer's reply pasted back is kept only where it quotes the draft's original words for the same draft revision; the app sends nothing itself, and this route has not yet been run through the real Cowork workspace.
+Because Sarvam refuses a direct API or CLI call to this agent ("not deployed"), the app offers only a route by hand: **Copy review request** in Debug gives the text to paste into the Cowork reviewer, and the reviewer's reply pasted back is kept only where it repeats that request's ID and quotes the draft's original words for the same draft revision; the app sends nothing itself. This route was run once through the real Cowork workspace on 2026-12-26 with the synthetic draft: the reply repeated the request ID and all three of its suggestions passed the quote check.
 
 ## API documentation
 
