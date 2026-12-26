@@ -225,3 +225,31 @@ test("desktop lesson workspace exposes the full synthetic route and active cue w
   await expect(page.locator(".selected-panel .missing-cue")).toBeInViewport({ratio:1});
   await expect(page.locator(".selected-panel .preview-source mark")).toHaveText(paperParcelDraft().nodes[2]!.anchor.quote);
 });
+
+test("the first screen says who the studio is for and what to press, on Teach only",async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto("/");
+  const band=page.getByRole("region",{name:"What Skill Compiler does"});
+  await expect(band.getByText("For anyone who teaches a hands-on skill")).toBeVisible();
+  await expect(band.getByText("Explain it once. Find the step that leaves a learner stuck.")).toBeVisible();
+  await expect(band.getByRole("listitem")).toHaveText(["Fix the flagged step in Debug","Verify source and translation, then publish","Follow it in Learn"]);
+  // The walkthrough opens in its own tab and is a file of this site, not a link elsewhere.
+  const link=band.getByRole("link",{name:"Watch the walkthrough (72 s, no sound)"});
+  await expect(link).toHaveAttribute("href","./walkthrough.mp4");
+  await expect(link).toHaveAttribute("target","_blank");
+  const video=await page.request.get(new URL("./walkthrough.mp4",page.url()).href);
+  expect(video.status()).toBe(200);
+  expect(video.headers()["content-type"]).toBe("video/mp4");
+  expect((await video.body()).length).toBeGreaterThan(100_000);
+  // The lesson title stays the only top heading, and the one primary action is in view without scrolling.
+  await expect(page.getByRole("heading",{level:1})).toHaveText("Fold an empty paper parcel");
+  await expect(page.getByRole("button",{name:"Fix it in Debug"})).toBeInViewport({ratio:1});
+  await expect(page.locator(".btn.primary:visible")).toHaveCount(1);
+  for(const stage of [/02 Debug/,/03 Learn/]) {
+    await page.getByRole("button",{name:stage}).click();
+    await expect(page.getByRole("heading",{level:1})).toBeVisible();
+    await expect(band).toHaveCount(0);
+  }
+  await page.getByRole("button",{name:/01 Teach/}).click();
+  await expect(band).toBeVisible();
+});

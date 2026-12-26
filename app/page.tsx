@@ -146,11 +146,23 @@ export default function Home() {
           <a href="https://github.com/Abm32/skill-compiler" className="menu-item"><Icon name="link"/>GitHub<Arrow/></a>
         </div>
       </>}/>
+    {/* The first screen says who this is for and what to press. The agent's gold button stays the one primary action. */}
+    {mode==="Teach"&&<section className="pitch" aria-label="What Skill Compiler does">
+      <div>
+        <p className="eyebrow">For anyone who teaches a hands-on skill</p>
+        <p className="pitch-headline">Explain it once. Find the step that leaves a learner stuck.</p>
+        <p className="pitch-sub">Skill Compiler turns a teacher’s own explanation into a step-by-step lesson in the learner’s language, points at the instruction with nothing to look for, and releases it only after the teacher has reviewed it.</p>
+      </div>
+      <div className="pitch-try">
+        <p className="eyebrow" id="pitch-try">Try it in a minute, no sign-up or microphone</p>
+        <ol aria-labelledby="pitch-try"><li>Fix the flagged step in Debug</li><li>Verify source and translation, then publish</li><li>Follow it in Learn</li></ol>
+        <a className="text-button" href="./walkthrough.mp4" target="_blank" rel="noreferrer">Watch the walkthrough (72 s, no sound) <Arrow/></a>
+      </div>
+    </section>}
     <section className="lesson-bar compact" aria-label="Current lesson">
       <div className="lesson-identity">
         <p className="lesson-breadcrumb"><span>Lesson</span><span className="language-pair">{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</span></p>
         <h1 lang={htmlLanguageTag(project.draft.targetLanguage)}>{project.draft.title||"Untitled lesson"}</h1>
-        <p className="lesson-description">Compile human expertise. Capture the source, repair missing cues, and release a reviewed lesson.</p>
       </div>
       <div className="project-status">
         <span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"diagnostic":"diagnostics"}` : "No structural findings"}</span>
