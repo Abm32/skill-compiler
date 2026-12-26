@@ -15,7 +15,7 @@ const jsonType="application/json; charset=utf-8";
 const cookieName="skill_local_session";
 // The path the voice SDK requests when its baseUrl is /api/operator/voice/. The IDs in it are placeholders and are ignored.
 const voiceRoute=/^\/api\/operator\/voice\/orgs\/[^/]+\/workspaces\/[^/]+\/apps\/[^/]+\/url$/u;
-const mediaTypes:Record<string,string>={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":jsonType,".txt":"text/plain; charset=utf-8",".woff":"font/woff",".woff2":"font/woff2",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon",".jpg":"image/jpeg",".webp":"image/webp"};
+const mediaTypes:Record<string,string>={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":jsonType,".txt":"text/plain; charset=utf-8",".woff":"font/woff",".woff2":"font/woff2",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon",".jpg":"image/jpeg",".webp":"image/webp",".mp4":"video/mp4"};
 
 class RequestError extends Error {constructor(readonly status:number,message:string){super(message);}}
 function fail(status:number,message:string):never {throw new RequestError(status,message);}
