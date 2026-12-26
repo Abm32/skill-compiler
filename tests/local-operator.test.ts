@@ -16,6 +16,7 @@ const sample={consent:true,transcript:"Fold the paper.",sourceLanguage:"en-IN",t
 async function withServer(fn:(context:{base:string;cookie:string;calls:()=>number})=>Promise<void>, options?:{provider?:false|LocalProvider;maxCalls?:number}){
   const dir=await mkdtemp(join(tmpdir(),"skill-operator-test-"));
   await writeFile(join(dir,"index.html"),"<h1>Local skill studio</h1>");
+  await writeFile(join(dir,"walkthrough.mp4"),"synthetic");
   let handler:RequestListener=(_q,res)=>{res.statusCode=503;res.end();};
   let count=0;
   const provider:LocalProvider={draft:async()=>{count++;return {schemaVersion:1,graph:paperParcelDraft()};},speak:async()=>{count++;return Buffer.from("mock-audio");}};
@@ -73,6 +74,10 @@ test("operator is bound to explicit loopback and rejects non-app routes and over
   await withServer(async({base,cookie,calls})=>{
     assert.equal((await fetch(base+"/.env")).status,404);
     assert.equal((await fetch(base+"/api/operator/unknown")).status,404);
+    // The walkthrough the first screen links to is a static file like any other.
+    const video=await fetch(base+"/walkthrough.mp4");
+    assert.equal(video.status,200);
+    assert.equal(video.headers.get("content-type"),"video/mp4");
     assert.equal((await post(base,cookie,{...sample,transcript:"x".repeat(4001)})).status,400);
     assert.equal(calls(),0);
   });

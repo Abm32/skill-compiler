@@ -143,12 +143,25 @@ main.studio::after { content: ""; position: fixed; z-index: 59; inset: 0 0 auto;
 .confirm { margin: 6px; padding: 14px; border-radius: 18px; background: rgba(255, 106, 61, .09); border: 1px solid rgba(255, 106, 61, .38); animation: rise .4s var(--spring) both; }
 .confirm p { font-size: .86rem; line-height: 1.5; margin-bottom: 12px; }
 
+/* Pitch band: the first screen of Teach says who this is for and what to press. */
+.pitch { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 14px 44px; align-items: end; margin: 16px 4px 0; padding-bottom: 14px; border-bottom: 1px solid var(--line); animation: rise .6s var(--spring) both; }
+.pitch + .lesson-bar.compact { margin-top: 14px; }
+.pitch .eyebrow { margin-bottom: 4px; color: var(--marigold); }
+.pitch-headline { font: 400 clamp(1.8rem, 2.5vw, 2.3rem) / 1.08 var(--serif); letter-spacing: -.01em; text-wrap: balance; }
+.pitch-sub { margin-top: 7px; max-width: 86ch; color: var(--sub); font-size: .86rem; line-height: 1.5; }
+.pitch-try .eyebrow { color: var(--sub); }
+.pitch-try ol { list-style: none; margin: 0; padding: 0; counter-reset: try; font-size: .86rem; line-height: 1.45; }
+.pitch-try li { counter-increment: try; display: flex; gap: 10px; align-items: baseline; }
+.pitch-try li::before { content: counter(try, decimal-leading-zero); font: 500 .6875rem var(--mono); color: var(--marigold); }
+.pitch-try .text-button { min-height: 26px; margin-top: 2px; }
+/* The band takes height from the first screen; the orb gives some back so the gold button stays in view. */
+@media (min-width: 900px) { .teach-grid .rail .agent-head .orb { --d: clamp(210px, calc(100vh - 620px), 320px); } }
+
 /* Lesson bar */
 .lesson-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px 28px; flex-wrap: wrap; margin: 30px 4px 26px; }
 .lesson-bar.compact { gap: 10px 28px; margin: 22px 4px 18px; }
 .lesson-bar.compact .lesson-breadcrumb { margin-bottom: 4px; }
 .lesson-bar.compact h1 { font-size: clamp(1.45rem, 2vw, 1.8rem); line-height: 1.15; }
-.lesson-bar.compact .lesson-description { margin-top: 3px; font-size: .86rem; max-width: none; }
 .lesson-identity { min-width: 0; flex: 1 1 420px; }
 .lesson-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 500 .6875rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sub); margin-bottom: 10px; }
 .language-pair { display: inline-flex; align-items: center; gap: 6px; color: var(--marigold); }
@@ -678,6 +691,9 @@ footer p { max-width: 760px; }
   .stage-nav.pair .stage-thumb { width: calc((100% - 10px) / 2); }
   .stage-nav > :is(button, a, span[aria-current]) { min-height: 48px; padding: 0 8px; }
   .menu { top: 76px; right: 12px; }
+  .pitch { grid-template-columns: minmax(0, 1fr); margin: 18px 4px 0; }
+  .pitch-headline { font-size: clamp(1.7rem, 7.6vw, 2.15rem); }
+  .pitch-try .text-button { min-height: 44px; }
   .lesson-bar { margin: 22px 2px 6px; }
   .lesson-description { display: none; }
   .workspace-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; }
