@@ -45,7 +45,7 @@ Most learning apps start from the learner. This one starts from the teacher, bec
 | Document AI | Reads a photo of a cue card into candidates the teacher can accept | Paper notes are retyped | Skill Labs on the hosted site, local studio | [`src/labs/document.ts`](src/labs/document.ts) |
 | Voice Agents | *Talk it through*: a stuck learner speaks, the agent asks one clarifying question, and only the learner's own words are kept | The learner has to put the problem into writing | Local studio only | [`src/labs/voice-checkin.ts`](src/labs/voice-checkin.ts), [`app/components/voice-session.ts`](app/components/voice-session.ts) |
 | Content Studio | Dubs a short lesson clip into another language | One recording per language | Local studio only; not yet run against Sarvam | [`src/labs/dubbing.ts`](src/labs/dubbing.ts) |
-| Cowork | A Teacher QA agent built in the Cowork agent builder reviews a draft and quotes the source | No second reader before release | Inside Cowork only; not connected to this app | [`docs/agent-labs.md`](docs/agent-labs.md) |
+| Cowork | A Teacher QA agent built in the Cowork agent builder reviews a draft and quotes the source | No second reader before release | Inside Cowork only; not connected to this app. Debug can copy a review request and check a reply pasted back by hand: [how, and one real run](docs/skill-labs.md#outside-review-by-hand-cowork-copy-and-paste) | [`docs/agent-labs.md`](docs/agent-labs.md), [`src/labs/teacher-qa.ts`](src/labs/teacher-qa.ts) |
 
 No model output changes a lesson, closes a question, approves a release or publishes a file by itself. What was run against Sarvam, and what came back, is in [Skill Labs, voice check-in and test evidence](docs/skill-labs.md).
 

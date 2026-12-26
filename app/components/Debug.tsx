@@ -6,6 +6,7 @@ import { exampleCorrectionFor } from "../../src/fixture";
 import { Rail, Say, type OrbState } from "./Agent";
 import { Arrow, Icon, SourceQuote, includesSampleSource, languageName, stepName } from "./common";
 import type { Step } from "./common";
+import { OutsideReview, OutsideSuggestions, useOutsideReview } from "./OutsideReview";
 
 type Props = {
   project: Project;
@@ -154,6 +155,7 @@ function ReviewPanel({ project, onReview, onPublish, onLearn }: Pick<Props, "pro
 
 export default function Debug({ project, selected, issues, onSelect, onSaveCue, onSaveTranslation, onReview, onPublish, onLearn }: Props) {
   const graph = project.draft;
+  const outside = useOutsideReview(graph);
   const segment = graph.segments.find((item) => item.id === selected?.anchor?.segmentId);
   const blockers = releaseIssues(project);
   const blocked = (code: string) => blockers.some(issue => issue.code === code);
@@ -203,6 +205,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
               {graph.nodes.map((node, index) => <option key={`${node.id}-${index}`} value={node.id}>{stepName(node.id)} · {node.kind}</option>)}
             </select>
           </label></header>
+          <OutsideReview look={outside} />
           {selected && <>
             <div className="step-evidence">
               <div className="evidence-language original-evidence"><span className="eyebrow">{languageName(graph.sourceLanguage)} · source anchor {selected.anchor?.segmentId && <>· <code>{selected.anchor.segmentId}</code></>}</span>
@@ -229,6 +232,7 @@ export default function Debug({ project, selected, issues, onSelect, onSaveCue, 
           })}</ul>
         </section>}
       </div>
+      {outside.result && <OutsideSuggestions graph={graph} result={outside.result} onSelect={onSelect} />}
       <aside className="panel-stack" aria-label="Diagnostics and release checks">
         <ReviewPanel project={project} onReview={onReview} onPublish={onPublish} onLearn={onLearn} />
         <section className={`panel quiet diagnostics ${issues.length ? "has-issues" : "checks-clear"}`} aria-labelledby="diagnostics-heading">
