@@ -133,7 +133,7 @@ test("on the static demo the voice check-in is a quiet line and the voice SDK is
   expect(await seen.sdkLoaded()).toBe(false);
 });
 
-for(const [reported,line] of [["refused","Not available on the shared demo: no known price"],["not_configured","Private operator has no voice agent configured"]] as const){
+for(const [reported,line] of [["refused","Voice check-in is not available on this shared demo"],["not_configured","Private operator has no voice agent configured"]] as const){
   test("an operator that reports the voice check-in as "+reported+" shows why and offers no control",async({page})=>{
     const seen=watch(page);
     await page.route("**/api/operator/status",async route=>{
