@@ -67,9 +67,21 @@ test("private local compiler requires consent and imports an unreviewed proposal
   await page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.").check();
   await page.getByTestId("compile-live").click();
   await expect(page.getByRole("heading",{name:"Compiled test lesson"})).toBeVisible();
+  await expect(page.getByText("Sarvam proposal imported as an unreviewed draft. Check that the steps are in the order you teach them.")).toBeVisible();
   await page.getByRole("button",{name:/02 Debug/}).click();
   await expect(page.getByTestId("issue-count")).toHaveText("1");
   await expect(page.getByTestId("publish")).toBeDisabled();
+  await expect(page.getByTestId("repaired-label")).toHaveCount(0);
+});
+
+test("a compile that had to be repaired says so on return and in Debug",async({page})=>{
+  await page.goto("http://127.0.0.1:4174/");
+  await page.getByTestId("live-transcript").fill("ഒരു കടലാസ് മടക്കുക. ശരിയായില്ലെങ്കിൽ വീണ്ടും മടക്കുക.");
+  await page.getByLabel(/I have permission to send/).check();
+  await page.getByTestId("compile-live").click();
+  await expect(page.getByText("Sarvam proposal imported as an unreviewed draft, repaired.")).toBeVisible();
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  await expect(page.getByTestId("repaired-label")).toBeVisible();
 });
 
 test("local recording file selection clears consent and compiles through the mocked audio path",async({page})=>{
@@ -269,4 +281,68 @@ test("Debug lists the teacher's words that no step quotes, and nothing for a ful
   await page.getByRole("heading",{name:"Release checks"}).click();
   await expect(page.getByTestId("unused-source")).toContainText("Not in any step.");
   await expect(page.getByTestId("unused-source").getByRole("listitem")).toHaveText(["നടുവിൽ മടക്കുക."]);
+  // Nothing is confirmed while a cue is missing, and neither language is verified before the teacher confirms.
+  await expect(page.getByTestId("confirm-structure")).toBeDisabled();
+  await page.getByTestId("edit-node").selectOption("tuck");
+  await page.getByTestId("source-cue").fill("മേൽമൂല പുറത്തു കാണരുത്.");
+  await page.getByTestId("learner-cue").fill("The top point must not show.");
+  await page.getByTestId("save-cue").click();
+  await expect(page.getByTestId("issue-count")).toHaveText("0");
+  await expect(page.locator(".agent-line")).toContainText("Some of your words are in no step.");
+  await expect(page.getByTestId("review-source")).toBeDisabled();
+  await expect(page.getByTestId("review-translation")).toBeDisabled();
+  await expect(page.getByTestId("publish")).toBeDisabled();
+  await expect(page.getByRole("list",{name:"Release blockers"})).toContainText("words of the teacher that no step quotes");
+  await page.getByTestId("confirm-structure").click();
+  await expect(page.getByTestId("confirm-structure")).toHaveText("Confirmed for this revision");
+  await expect(page.getByTestId("confirm-structure")).toBeDisabled();
+  await page.getByTestId("review-source").click();
+  await page.getByTestId("review-translation").click();
+  await expect(page.getByTestId("publish")).toBeEnabled();
+  // A change to the draft is a new revision, and the teacher is asked again.
+  await page.getByText("Edit learner translation").click();
+  await page.getByTestId("translation-input").fill("Tuck the top point under the bottom fold.");
+  await page.getByTestId("save-translation").click();
+  await expect(page.getByTestId("confirm-structure")).toBeEnabled();
+  await expect(page.getByTestId("publish")).toBeDisabled();
+});
+
+test("a draft the compiler repaired says so in Debug and is released only after the teacher confirms it", async ({page})=>{
+  await page.goto("/");
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  await expect(page.getByTestId("repaired-label")).toHaveCount(0);
+  await page.getByRole("button",{name:"Menu"}).click();
+  await page.locator('input[type=file][accept*="json"]').setInputFiles({name:"draft.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({schemaVersion:1,graph:{...paperParcelDraft(),repaired:true}}))});
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  // The label is on the screen before anything is opened or fixed.
+  await expect(page.getByTestId("repaired-label")).toContainText("Repaired");
+  await expect(page.getByTestId("repaired-label")).toBeInViewport();
+  await page.getByTestId("edit-node").selectOption("tuck");
+  await page.getByTestId("use-example").click();
+  await page.getByTestId("save-cue").click();
+  await expect(page.locator(".agent-line")).toContainText("I laid them out in the order you spoke");
+  await expect(page.getByTestId("repaired-note")).toContainText("A choice or a retry you described is now a plain sentence.");
+  await expect(page.getByTestId("unused-source")).toHaveCount(0);
+  await expect(page.getByTestId("review-source")).toBeDisabled();
+  await page.getByTestId("confirm-structure").click();
+  await page.getByTestId("review-source").click();
+  await page.getByTestId("review-translation").click();
+  await page.getByTestId("publish").click();
+  await expect(page.getByText("Release v1 is live")).toBeVisible();
+  // The mark stays with the lesson: the next revision is labelled and asked about again.
+  await expect(page.getByTestId("repaired-label")).toBeVisible();
+});
+
+test("the real draft that left two sentences out lists them and names its steps plainly", async ({page})=>{
+  const {readFileSync}=await import("node:fs");
+  await page.goto("/");
+  await page.getByRole("button",{name:"Menu"}).click();
+  await page.locator('input[type=file][accept*="json"]').setInputFiles({name:"draft.json",mimeType:"application/json",buffer:readFileSync(new URL("../tests/fixtures/compile-draft-2026-12-26-omission.json",import.meta.url))});
+  await page.getByRole("button",{name:/02 Debug/}).click();
+  await expect(page.locator(".agent-line")).toContainText("Step 2 has no visible cue.");
+  await expect(page.getByRole("button",{name:"Show step 2"})).toBeVisible();
+  await page.getByRole("heading",{name:"Release checks"}).click();
+  await expect(page.getByTestId("unused-source").getByRole("listitem")).toHaveText(["മേൽമൂല പുറത്തു കാണുന്നുണ്ടോ എന്ന് നോക്കുക.","മേൽമൂല പുറത്തു കാണരുത്."]);
+  await expect(page.getByTestId("confirm-structure")).toBeDisabled();
+  await expect(page.getByTestId("repaired-label")).toHaveCount(0);
 });

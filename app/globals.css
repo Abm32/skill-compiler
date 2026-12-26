@@ -826,3 +826,5 @@ footer p { max-width: 760px; }
 .unused-source { margin: 0 0 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--marigold) 45%, transparent); border-radius: 14px; }
 .unused-source .field-note { margin: 0 0 8px; }
 .unused-source ul { margin: 0; padding-left: 18px; line-height: 1.6; }
+.unused-source > div + .btn, .unused-source > p + .btn { margin-top: 12px; }
+.unused-source > p + div { margin-top: 10px; }

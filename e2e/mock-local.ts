@@ -10,6 +10,8 @@ const server=createServer(createLocalOperator({origin,staticDir:resolve("out"),c
   async draft(input){
     const graph=paperParcelDraft();
     if("clip" in input){const wav=Buffer.from(input.clip);if(wav.toString("ascii",0,4)!=="RIFF"||wav.readUInt32LE(24)!==16000||wav.readUInt16LE(22)!==1||wav.readUInt16LE(34)!==16)throw new Error("Audio fixture did not reach the provider as PCM WAV");graph.title="Compiled audio test lesson";}else graph.title="Compiled test lesson";
+    // One transcript stands for a proposal the compiler had to lay out again.
+    if("transcript" in input&&input.transcript.includes("വീണ്ടും"))graph.repaired=true;
     return {schemaVersion:1,graph};
   },
   async speak(){return Buffer.from("mock audio response");},
