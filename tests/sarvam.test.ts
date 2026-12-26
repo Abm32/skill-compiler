@@ -163,3 +163,15 @@ test("a proposal with a real branch keeps its structure; a one-way choice inside
   assert.deepEqual(graph.edges.map(edge=>edge.label),["","no","yes",""]);
   assert.deepEqual(validateGraph(graph).map(issue=>issue.code+" "+issue.nodeId),["missing_cue b","missing_cue c"]);
 });
+test("a sound proposal is never reordered, even when it differs from the spoken order",async()=>{
+  const text="ഒന്ന്.\nരണ്ട്.\nമൂന്ന്.";
+  const at=(n:number,quote:string)=>({segmentId:"s"+n,quote});
+  // The model put the second sentence first, as a teacher who says "before that" would mean.
+  const sound={title:"t",nodes:[
+    {id:"n1",kind:"start",anchor:at(2,"രണ്ട്.")},{id:"n2",kind:"action",anchor:at(1,"ഒന്ന്.")},{id:"n3",kind:"finish",anchor:at(3,"മൂന്ന്.")},
+  ],edges:[{from:"n1",to:"n2",label:"then"},{from:"n2",to:"n3",label:"then"}]};
+  const sarvam=new Sarvam("test-key",stub(url=>url.endsWith("/v2/chat/completions")?response(chat(sound)):response({translated_text:"x"})));
+  const {graph}=await sarvam.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"});
+  assert.deepEqual(graph.nodes.map(node=>node.id+":"+node.kind+":"+node.instruction),["n1:start:രണ്ട്.","n2:action:ഒന്ന്.","n3:finish:മൂന്ന്."]);
+  assert.deepEqual(graph.edges,[{from:"n1",to:"n2",label:""},{from:"n2",to:"n3",label:""}]);
+});

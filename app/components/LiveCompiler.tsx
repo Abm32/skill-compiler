@@ -42,7 +42,7 @@ export default function LiveCompiler({onDraft,sample,line,debugLabel,onDebug}:Pr
       const draft=await response.json();
       if(!current())return;
       const accepted=onDraft(draft);
-      if(current())setNotice(accepted?"Draft returned. Review its exact evidence and resolve any missing cues.":"Draft was not imported; the original project is unchanged.");
+      if(current())setNotice(accepted?"Draft returned. Check that the steps are in the order you teach them, review the exact evidence and resolve any missing cues.":"Draft was not imported; the original project is unchanged.");
     }catch(e){if(current()){setFailed(true);setNotice(e instanceof Error?e.message:"Compilation failed.");}}
     finally{if(current()){request.current=null;setBusy(false);void refresh();}}
   }

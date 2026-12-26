@@ -66,13 +66,15 @@ type Proposal = z.infer<typeof proposal>;
  * Debug edits cues and wording, never structure, so a structural mistake in a proposal would leave
  * a draft nobody can publish. Two live compiles of one Hindi explanation (2026-12-26) both marked
  * "if the knot did not form, wrap again" as a choice with one way out, and put it before the step
- * it follows. A choice with one way out becomes a plain step, and a proposal left with no branch is
- * laid out in the order the teacher spoke. Call after every quote has been found in its segment.
+ * it follows. A choice with one way out becomes a plain step. Only when that repair leaves no branch
+ * at all are the steps laid out in the order the teacher spoke; a proposal that was already sound
+ * keeps the order and branches it came with. Call after every quote has been found in its segment.
  */
 function repairStructure({ nodes, edges }: Proposal, segments: Graph['segments']): Pick<Proposal, 'nodes' | 'edges'> {
   const exits = (id: string) => edges.filter(edge => edge.from === id).length;
-  const steps = nodes.map(node => node.kind === 'choice' && exits(node.id) < 2 ? { ...node, kind: 'action' as const } : node);
-  if (steps.length < 2 || steps.some(node => node.kind === 'choice')) {
+  const oneWay = (node: Proposal['nodes'][number]) => node.kind === 'choice' && exits(node.id) < 2;
+  const steps = nodes.map(node => oneWay(node) ? { ...node, kind: 'action' as const } : node);
+  if (!nodes.some(oneWay) || steps.some(node => node.kind === 'choice')) {
     // Outside a choice a label is not a decision, and Learn would print it on the button.
     return { nodes: steps, edges: edges.map(edge => exits(edge.from) < 2 ? { ...edge, label: '' } : edge) };
   }
