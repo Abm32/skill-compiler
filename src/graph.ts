@@ -315,3 +315,19 @@ export function diffGraphs(before: Graph, after: Graph): {
     graphChanged: JSON.stringify(original) !== JSON.stringify(revised),
   };
 }
+
+/**
+ * The teacher's words that no step or cue quotes. A proposal may leave a sentence out, and nothing
+ * else on a review screen would show that it is gone.
+ */
+export function unusedSource(graph: Graph): string[] {
+  return graph.segments.flatMap(segment => {
+    let rest = segment.text;
+    for (const node of graph.nodes) {
+      for (const anchor of [node.anchor, node.cueAnchor]) {
+        if (anchor?.segmentId === segment.id && anchor.quote.trim()) rest = rest.split(anchor.quote).join("\n");
+      }
+    }
+    return rest.split("\n").map(part => part.trim()).filter(part => /\p{L}/u.test(part));
+  });
+}
