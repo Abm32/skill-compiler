@@ -33,6 +33,25 @@ Debug's step inspector has **Copy review request**. It puts a review request for
 
 This is one manual run with invented input, not a measure of how useful the reviewer is. The app made no network request during it, and it is not connected to Cowork: a person carries the text both ways. Unit and browser tests cover the edges with typed replies: a reply that reaches the box's limit of 20,000 characters is refused as possibly cut short; prose with braces of its own around the answer hides the ID, so the reply is refused; prose with square brackets leaves no readable list, and the panel says so and shows nothing; clean prose or a code fence around the answer is read. Still unverified: any real reviewer reply of those kinds, and any draft other than the sample.
 
+### One new lesson, end to end (2026-12-26, hosted site, no people)
+
+A second lesson, not the built-in sample, was taken through Teach, Debug and Learn on the hosted site in a scripted browser. No person took part. The Hindi explanation, seven sentences on threading a needle and knotting the thread, was invented for this test, and its author then played the teacher and a novice who reads only what the screen shows. This tests the software and Sarvam's output on text it had not seen. It is not the [learner pilot](learner-pilot.md), and it says nothing about whether a real novice can tie the knot.
+
+**What Sarvam returned.** The same text was compiled twice, about six seconds each time.
+
+- **Structure (Sarvam 105B).** Both runs quoted all seven sentences exactly, and both made the same two mistakes. "If the knot did not form, wrap again, but do not wrap more than three times" came back as a choice with one way out, and it was placed before the step it follows. The validator blocked the release ("A choice needs at least two branches"). Debug edits cues and wording, not structure, so that draft could never be published.
+- **Wording (Sarvam Translate).** In the first run five of the seven English steps changed the meaning, and the second run was no better. "एक बित्ता" (one hand-span) became "one of the walls". "Wrap again, but do not wrap more than three times" became "try wrapping it three more times, but don't exceed three turns". In the second run, wetting the end of the thread became wetting "the tip of your finger" and squeezing it "in the tip of the ear". These were judged by the author of the test, not by an independent bilingual reviewer.
+
+**What happened next.** The draft was exported, its steps were put back in spoken order by hand, and it was imported again as an unreviewed draft. In Debug the teacher role rewrote five translations, added a cue to each of the five middle steps, verified source and translation, and published v1. On a phone-sized screen the novice role walked all seven steps and sent three questions: which part of the thread to wrap, which way to rub and what to pull, and whether "three times" meant loops or tries. One step was read aloud: Bulbul returned a 5.0-second clip in about ten seconds, and nobody listened to it. The three questions appeared in Debug against v1 and their steps. The teacher role changed those three cues and published v2. The history read "v1 → v2 · Changed: n5, n6, n7", and a second pass through v2 showed the new cues.
+
+| v1, the step as first released | The questions, as the teacher sees them | v2, the same step after the repair |
+| --- | --- | --- |
+| ![Release v1, step 6 on a phone-sized screen, with the cue "A small knot appears at the end."](media/new-lesson-v1-step.png) | ![Three learner questions in Debug, each marked with release v1 and its step](media/new-lesson-questions.png) | ![Release v2, step 6, with a cue that says which way to slide the thumb and what to pull](media/new-lesson-v2-step.png) |
+
+**What changed in the code.** The compiler adapter now turns a choice with one way out into a plain step. When a proposal is left with no branch, its steps are laid out in the order the teacher spoke, and steps the model only numbered are named "Step 1" onward. A unit test replays the structure Sarvam returned. The repaired path has not been run against Sarvam again.
+
+**What the run does and does not show.** It shows why a model's translation is not released without a person reading both languages, and that a question lands on its step and release and leads to a new version. It does not show translation review by a second person, the quality of the audio, any other language pair, or anything about a real learner. Three gaps were seen and left as they are: Debug still cannot change the order or branches of a draft, so a wrong branch in a branching proposal needs a recompile or an edited file; a lesson cannot say "repeat until it works", because a path may not loop back; and a question stays in the teacher's list after its step has changed in a later release, with nothing marking it as answered.
+
 ### Lab test evidence (2026-12-25, IST, synthetic input only)
 
 | Lab | Sarvam product | What was run | Actual outcome |

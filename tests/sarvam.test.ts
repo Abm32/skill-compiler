@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
 import { Sarvam, OperatorError } from "../src/sarvam.ts";
 import { validateGraph } from "../src/graph.ts";
 import { createProject, editCue, exampleCorrection, reviewDraft, publish, exportRelease } from "../src/project.ts";
@@ -133,4 +134,32 @@ test("all ten Indic practice languages and English use their exact mocked Transl
     assert.deepEqual(await client.speak(JSON.parse(exportRelease(release,1)),"tuck"),wav);
     assert.deepEqual(calls,code==="ml-IN"?["chat","speak"]:["chat","translate","translate","speak"]);
   }
+});
+test("the structure Sarvam proposed for a Hindi lesson on 2026-12-26 becomes a draft a teacher can finish",async()=>{
+  // The nodes and edges are those of the draft the hosted compiler returned, before any edit.
+  const real=JSON.parse(readFileSync(new URL("./fixtures/compile-proposal-2026-12-26.json",import.meta.url),"utf8"));
+  assert.equal(real.proposal.nodes[5].kind,"choice");
+  assert.equal(real.proposal.edges.filter((edge:{from:string})=>edge.from==="n6").length,1);
+  const sarvam=new Sarvam("test-key",stub(url=>url.endsWith("/v2/chat/completions")?response(chat(real.proposal)):response({translated_text:"x"})));
+  const {graph}=await sarvam.draft({transcript:real.transcript,sourceLanguage:real.sourceLanguage,targetLanguage:real.targetLanguage});
+  // The teacher's sentences, in the order they were spoken: the retry sentence comes last, not before the step it follows.
+  assert.equal(graph.nodes.map(node=>node.instruction).join(" "),real.transcript);
+  assert.deepEqual(graph.nodes.map(node=>node.kind),["start","action","action","action","action","action","finish"]);
+  assert.deepEqual(graph.nodes.map(node=>node.id),[1,2,3,4,5,6,7].map(n=>"step-"+n));
+  assert.ok(graph.edges.every(edge=>edge.label===""));
+  // What is left is only what Debug can repair: a cue for each middle step.
+  assert.deepEqual(validateGraph(graph).map(issue=>issue.code+" "+issue.nodeId),[2,3,4,5,6].map(n=>"missing_cue step-"+n));
+});
+test("a proposal with a real branch keeps its structure; a one-way choice inside it becomes a plain step",async()=>{
+  const text="ഒന്ന്.\nരണ്ട്.\nമൂന്ന്.\nനാല്.";
+  const at=(n:number,quote:string)=>({segmentId:"s"+n,quote});
+  const branched={title:"t",nodes:[
+    {id:"a",kind:"start",anchor:at(1,"ഒന്ന്.")},{id:"b",kind:"choice",anchor:at(2,"രണ്ട്.")},
+    {id:"c",kind:"choice",anchor:at(3,"മൂന്ന്.")},{id:"d",kind:"finish",anchor:at(4,"നാല്.")},
+  ],edges:[{from:"a",to:"b",label:"then"},{from:"b",to:"c",label:"no"},{from:"b",to:"d",label:"yes"},{from:"c",to:"d",label:"then"}]};
+  const sarvam=new Sarvam("test-key",stub(url=>url.endsWith("/v2/chat/completions")?response(chat(branched)):response({translated_text:"x"})));
+  const {graph}=await sarvam.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"});
+  assert.deepEqual(graph.nodes.map(node=>node.id+":"+node.kind),["a:start","b:choice","c:action","d:finish"]);
+  assert.deepEqual(graph.edges.map(edge=>edge.label),["","no","yes",""]);
+  assert.deepEqual(validateGraph(graph).map(issue=>issue.code+" "+issue.nodeId),["missing_cue b","missing_cue c"]);
 });

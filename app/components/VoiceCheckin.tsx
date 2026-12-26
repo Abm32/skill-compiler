@@ -7,7 +7,7 @@ import { addressProblem, clock, microphoneProblem, secondsLeft, voiceOrb, voiceS
 export type VoiceAvailability = VoiceCheckinAvailability | "offline";
 const unavailable: Record<Exclude<VoiceAvailability, "available">, string> = {
   offline: "Voice check-in runs only on the private local operator",
-  refused: "Not available on the shared demo: no known price",
+  refused: "Voice check-in is not available on this shared demo",
   not_configured: "Private operator has no voice agent configured",
 };
 const ending = { learner: "", limit: "The 90 seconds are up. ", agent: "The voice agent ended the check-in. ", dropped: "The voice connection dropped. " };

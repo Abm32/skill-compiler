@@ -61,6 +61,36 @@ const compilerInstructions = [
   'Include only the requested fields. Never supply approval, review, translations or replacement segments.',
 ].join(' ');
 
+type Proposal = z.infer<typeof proposal>;
+/**
+ * Debug edits cues and wording, never structure, so a structural mistake in a proposal would leave
+ * a draft nobody can publish. Two live compiles of one Hindi explanation (2026-12-26) both marked
+ * "if the knot did not form, wrap again" as a choice with one way out, and put it before the step
+ * it follows. A choice with one way out becomes a plain step, and a proposal left with no branch is
+ * laid out in the order the teacher spoke. Call after every quote has been found in its segment.
+ */
+function repairStructure({ nodes, edges }: Proposal, segments: Graph['segments']): Pick<Proposal, 'nodes' | 'edges'> {
+  const exits = (id: string) => edges.filter(edge => edge.from === id).length;
+  const steps = nodes.map(node => node.kind === 'choice' && exits(node.id) < 2 ? { ...node, kind: 'action' as const } : node);
+  if (steps.length < 2 || steps.some(node => node.kind === 'choice')) {
+    // Outside a choice a label is not a decision, and Learn would print it on the button.
+    return { nodes: steps, edges: edges.map(edge => exits(edge.from) < 2 ? { ...edge, label: '' } : edge) };
+  }
+  const spoken = ({ anchor }: Proposal['nodes'][number]) => {
+    const index = segments.findIndex(segment => segment.id === anchor.segmentId);
+    return [index, segments[index]!.text.indexOf(anchor.quote)] as const;
+  };
+  // Ids such as n6 would now be out of step with the order, and Learn shows the id as the step's heading.
+  const numbered = steps.some(node => /^\D?\d+$/u.test(node.id));
+  const ordered = steps.map(node => ({ node, at: spoken(node) }))
+    .sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1])
+    .map(({ node }, index, all) => ({
+      ...node, id: numbered ? 'step-' + (index + 1) : node.id,
+      kind: index === 0 ? 'start' as const : index === all.length - 1 ? 'finish' as const : 'action' as const,
+    }));
+  return { nodes: ordered, edges: ordered.slice(1).map((node, index) => ({ from: ordered[index]!.id, to: node.id, label: '' })) };
+}
+
 type Endpoint = '/speech-to-text' | '/v2/chat/completions' | '/translate' | '/text-to-speech';
 type DraftSource = { transcript: string } | { clip: Uint8Array };
 export type DraftInput = DraftSource & { sourceLanguage: string; targetLanguage: string };
@@ -221,9 +251,10 @@ export class Sarvam {
         }
       }
     }
+    const { nodes, edges } = repairStructure(proposed, segments);
     const graph = readGraph({
-      title: proposed.title, sourceLanguage, targetLanguage, segments, edges: proposed.edges,
-      nodes: proposed.nodes.map(node => ({
+      title: proposed.title, sourceLanguage, targetLanguage, segments, edges,
+      nodes: nodes.map(node => ({
         ...node, instruction: node.anchor.quote, cue: '', translation: '',
       })),
     });
