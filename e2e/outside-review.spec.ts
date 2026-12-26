@@ -7,13 +7,17 @@ test.use({permissions:["clipboard-read","clipboard-write"]});
 const draft=paperParcelDraft();
 const tuck=draft.segments.find(segment=>segment.id==="source-tuck")!;
 const valid={segmentId:tuck.id,quote:"അതിനടിയിൽ തിരുകുക",concern:"Under which flap? The step has no observable cue."};
-/** What a reviewer might send back: prose around a list with one usable item and three that must not survive. */
-const reply="Here is what I would check:\n"+JSON.stringify([
+/** A reply in the requested shape: the request's own ID, then the suggestions. */
+const answer=(requestId:string,suggestions:unknown[])=>JSON.stringify({requestId,suggestions},null,2);
+/** The ID a copied request asks the reviewer to repeat. */
+const requestIdOf=(request:string)=>/\{"requestId":"(rq-[0-9a-f]{16})","suggestions":\[\.\.\.\]\}/u.exec(request)![1]!;
+/** What a reviewer might send back: prose around the object, with one usable item and three that must not survive. */
+const reply=(requestId:string)=>"Here is what I would check:\n"+answer(requestId,[
   valid,
   {...valid,quote:draft.nodes.find(node=>node.id==="tuck")!.translation,concern:"The translation adds a direction."},
   {segmentId:"source-missing",quote:valid.quote,concern:"This segment is not in the draft."},
   valid,
-],null,2)+"\nThe teacher decides.";
+])+"\nThe teacher decides.";
 
 /** Every request and socket the page opens from now on. */
 function watchNetwork(page:Page){
@@ -57,9 +61,20 @@ test("a pasted outside review is checked against the draft's own words, and only
   expect(instructions).toContain("never quote a translation");
   expect((JSON.parse(json!) as {segments:unknown}).segments).toEqual(draft.segments);
   await expect(page.getByRole("button",{name:"Check reply"})).toBeDisabled();
+  const id=requestIdOf(request);
 
-  // Paste the reply: one item quotes the teacher's Malayalam, three do not qualify.
-  await page.getByTestId("review-reply").fill(reply);
+  // A reply that repeats another request's ID, or none, is not checked, however valid its quotes are.
+  await page.getByTestId("review-reply").fill(reply("rq-0000000000000000"));
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(status(page)).toHaveText(/^Reply not checked: it carries a different request ID/);
+  await expect(panel(page)).toHaveCount(0);
+  await page.getByTestId("review-reply").fill(JSON.stringify([valid]));
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(status(page)).toHaveText(/^Reply not checked: it does not repeat this request's ID/);
+  await expect(panel(page)).toHaveCount(0);
+
+  // Paste the reply to this request: one item quotes the teacher's Malayalam, three do not qualify.
+  await page.getByTestId("review-reply").fill(reply(id));
   await page.getByRole("button",{name:"Check reply"}).click();
   await expect(status(page)).toHaveText("Reply checked. See Outside reviewer suggestions.");
   const items=panel(page).getByRole("listitem");
@@ -91,7 +106,7 @@ test("a pasted outside review is checked against the draft's own words, and only
   await expect(panel(page)).toHaveCount(0);
 
   // A reply pasted for the old request is refused, however valid its quotes still are.
-  await page.getByTestId("review-reply").fill(reply);
+  await page.getByTestId("review-reply").fill(reply(id));
   await page.getByRole("button",{name:"Check reply"}).click();
   await expect(status(page)).toHaveText("Reply not checked: the draft changed after the request was copied. Copy the request again and ask the reviewer afresh.");
   await expect(panel(page)).toHaveCount(0);
@@ -102,14 +117,30 @@ test("a pasted outside review is checked against the draft's own words, and only
   await expect(page.getByTestId("review-reply")).toHaveValue("");
   const second=await page.getByTestId("review-request").inputValue();
   expect(second).not.toBe(request);
+  expect(requestIdOf(second)).not.toBe(id);
   expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(second);
   const repaired=await gate(page);
   expect(repaired).toEqual({issues:"0",done:1,ticks:0,source:false,translation:false,publish:true});
-  await page.getByTestId("review-reply").fill(JSON.stringify([valid]));
+  // The reply to the first request is stale now, even though the draft it would be checked against is current.
+  await page.getByTestId("review-reply").fill(answer(id,[valid]));
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(status(page)).toHaveText(/^Reply not checked: it carries a different request ID/);
+  await expect(panel(page)).toHaveCount(0);
+  await page.getByTestId("review-reply").fill(answer(requestIdOf(second),[valid]));
   await page.getByRole("button",{name:"Check reply"}).click();
   await expect(items).toHaveCount(1);
   await expect(page.getByTestId("review-dropped")).toHaveCount(0);
   expect(await gate(page)).toEqual(repaired);
+
+  // Copying again without any edit still makes a new request, and clears the reply to the old one.
+  await page.getByRole("button",{name:"Copy review request"}).click();
+  await expect(page.getByTestId("review-reply")).toHaveValue("");
+  await expect(panel(page)).toHaveCount(0);
+  const third=requestIdOf(await page.getByTestId("review-request").inputValue());
+  expect(third).not.toBe(requestIdOf(second));
+  await page.getByTestId("review-reply").fill(answer(third,[valid]));
+  await page.getByRole("button",{name:"Check reply"}).click();
+  await expect(items).toHaveCount(1);
 
   // The release gate works exactly as before, with the suggestions still on screen.
   await page.getByTestId("review-source").click();
@@ -130,23 +161,25 @@ test("without a clipboard the request can be copied by hand, and an unusable rep
   await page.getByRole("button",{name:"Copy review request"}).click();
   await expect(status(page)).toHaveText("The clipboard was not available. Select the request below and copy it by hand.");
   await expect(page.getByTestId("review-request")).toHaveValue(/\nDRAFT\n\{"title"/);
+  const id=requestIdOf(await page.getByTestId("review-request").inputValue());
   const check=async(text:string)=>{
     await page.getByTestId("review-reply").fill(text);
     await page.getByRole("button",{name:"Check reply"}).click();
   };
-  await check("I found nothing to flag.");
-  await expect(panel(page)).toContainText("The reply held no list of suggestions. Ask the reviewer to answer with the list only.");
-  await expect(panel(page).getByRole("listitem")).toHaveCount(0);
-  await check("[]");
+  // Prose, a bare list and characters that show nothing do not repeat the request's ID, so none is checked.
+  for(const text of ["I found nothing to flag.","[]","\u200b",JSON.stringify({requestId:id})]) {
+    await check(text);
+    await expect(status(page)).toHaveText(/^Reply not checked: it does not repeat this request's ID/);
+    await expect(panel(page)).toHaveCount(0);
+  }
+  await check(answer(id,[]));
   await expect(panel(page)).toContainText("The reviewer listed nothing to check.");
-  // Characters that show nothing are an empty reply.
-  await check("\u200b");
-  await expect(panel(page)).toContainText("The reply was empty.");
+  await expect(panel(page).getByRole("listitem")).toHaveCount(0);
   // More than three, a malformed item and an unusable concern are each counted.
-  await check(JSON.stringify([1,2,3,4].map(n=>({...valid,concern:"Concern "+n})).concat([{...valid,concern:" "}]).concat([{segmentId:tuck.id} as typeof valid])));
+  await check(answer(id,[1,2,3,4].map(n=>({...valid,concern:"Concern "+n})).concat([{...valid,concern:" "}]).concat([{segmentId:tuck.id} as typeof valid])));
   await expect(panel(page).getByRole("listitem")).toHaveCount(3);
   await expect(page.getByTestId("review-dropped")).toHaveText("3 returned items were dropped: 1 over the limit of three, 1 malformed, 1 unusable concern.");
-  await check(JSON.stringify([{...valid,segmentId:"source-fold"}]));
+  await check(answer(id,[{...valid,segmentId:"source-fold"}]));
   await expect(panel(page)).toContainText("No returned item passed the checks.");
   await expect(page.getByTestId("review-dropped")).toHaveText("1 returned item was dropped: 1 quote not in the original words.");
   expect(network).toEqual([]);

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { graphRevision, type Graph } from "../../src/graph";
 import { htmlLanguageTag } from "../../src/languages";
-import { buildTeacherQaMessage, isStaleReview, teacherQaResult, type TeacherQaRejection, type TeacherQaResult } from "../../src/labs/teacher-qa";
+import { buildTeacherQaMessage, isStaleReview, replyRequestId, teacherQaResult, type TeacherQaRejection, type TeacherQaResult } from "../../src/labs/teacher-qa";
 import { Arrow, SourceQuote, stepName } from "./common";
 
 // Review by hand: the teacher copies a request out, pastes it into their own reviewer, and pastes the reply
-// back. This file makes no network request. A pasted reply is checked exactly as a fetched one would be:
-// only items that quote this draft's own original words survive, and only for the revision they were asked about.
+// back. This file makes no network request. Every copied request carries a fresh ID that the reply must repeat,
+// so a reply to an earlier or different request is not checked. Then only items that quote this draft's own
+// original words survive, and only for the revision they were asked about.
 
 const maxReplyChars = 20_000;
 const droppedBecause: Record<TeacherQaRejection, string> = {
@@ -17,7 +18,7 @@ const droppedBecause: Record<TeacherQaRejection, string> = {
   malformed: "malformed",
   invalid_concern: "unusable concern",
 };
-type Outcome = { kind: "none" | "refused" | "discarded" } | { kind: "result"; result: TeacherQaResult };
+type Outcome = { kind: "none" | "refused" | "discarded" | "other_request" | "no_request_id" } | { kind: "result"; result: TeacherQaResult };
 
 function bringIntoView(panel: Element | null) {
   const top = panel?.getBoundingClientRect().top ?? 0;
@@ -26,7 +27,7 @@ function bringIntoView(panel: Element | null) {
 
 export function useOutsideReview(graph: Graph) {
   const revision = useMemo(() => graphRevision(graph), [graph]);
-  const [request, setRequest] = useState<{ revision: string; text: string; copied: boolean }>();
+  const [request, setRequest] = useState<{ id: string; revision: string; text: string; copied: boolean }>();
   const [reply, setReply] = useState("");
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
   const [problem, setProblem] = useState("");
@@ -36,20 +37,24 @@ export function useOutsideReview(graph: Graph) {
   useEffect(() => { if (stale) setOutcome({ kind: "discarded" }); }, [stale]);
 
   async function copy() {
+    // Random, not secret: it only tells one copied request from another. Works without a secure context.
+    const id = "rq-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => byte.toString(16).padStart(2, "0")).join("");
     let text: string;
-    try { text = buildTeacherQaMessage(graph); }
+    try { text = buildTeacherQaMessage(graph, id); }
     catch (error) { setProblem(error instanceof Error ? error.message : "This draft cannot be turned into a review request."); return; }
     let copied = false;
     try { await navigator.clipboard.writeText(text); copied = true; } catch { /* shown below for copying by hand */ }
     setProblem("");
     setOutcome({ kind: "none" });
-    // A reply written about an earlier draft must not be checked against this one.
-    if (request?.revision !== revision) setReply("");
-    setRequest({ revision, text, copied });
+    // A reply already in the box answers an earlier request, never this one.
+    setReply("");
+    setRequest({ id, revision, text, copied });
   }
   function check() {
-    // A reply is only checked against the exact draft its request was copied from.
-    setOutcome(request?.revision === revision ? { kind: "result", result: teacherQaResult(graph, reply) } : { kind: "refused" });
+    // A reply is only checked against the exact draft its request was copied from, and only when it repeats that request's ID.
+    if (request?.revision !== revision) { setOutcome({ kind: "refused" }); return; }
+    const echoed = replyRequestId(reply);
+    setOutcome(echoed === request.id ? { kind: "result", result: teacherQaResult(graph, reply) } : { kind: echoed ? "other_request" : "no_request_id" });
   }
   const outdated = !!request && request.revision !== revision;
   return {
@@ -58,6 +63,8 @@ export function useOutsideReview(graph: Graph) {
     status: problem ? ""
       : stale || outcome.kind === "discarded" ? "The draft changed, so the earlier suggestions were discarded. Copy the request again for a fresh review."
       : outcome.kind === "refused" ? "Reply not checked: the draft changed after the request was copied. Copy the request again and ask the reviewer afresh."
+      : outcome.kind === "other_request" ? "Reply not checked: it carries a different request ID, so it answers another request. Paste the reply to the request shown above, or copy the request again and ask afresh."
+      : outcome.kind === "no_request_id" ? "Reply not checked: it does not repeat this request's ID. Ask the reviewer to answer in the format the request describes."
       : outcome.kind === "result" ? "Reply checked. See Outside reviewer suggestions."
       : outdated ? "The draft changed after this request was copied. Copy the request again before asking for a review."
       : !request ? ""
