@@ -261,3 +261,22 @@ test("every later proposal Sarvam returned on 2026-12-26 becomes a draft with on
   // The fixture holds each kind of fault that was seen.
   assert.deepEqual([...new Set(shapes)].sort(),["loops back","loops to itself","one sentence twice","part of a sentence"]);
 });
+test("a proposal that quotes more than the hosted hold allows is refused before anything is translated",async()=>{
+  const long=(n:number)=>String.fromCharCode(0x0d15+n).repeat(299)+".";
+  const text=[...Array(12).keys()].map(long).join("\n");
+  const big={title:"t",nodes:[...Array(8).keys()].map(n=>({id:"n"+(n+1),kind:n===0?"start":n===7?"finish":"action",
+    anchor:{segmentId:"s"+(n+1),quote:long(n)},cueAnchor:{segmentId:"s"+(n+5),quote:long(n+4)}})),
+    edges:[...Array(7).keys()].map(n=>({from:"n"+(n+1),to:"n"+(n+2),label:""}))};
+  let translated=0;
+  const sarvam=new Sarvam("test-key",stub(url=>{if(url.endsWith("/translate"))translated++;return response(url.endsWith("/translate")?{translated_text:"x"}:chat(big));}));
+  // Twelve distinct quotes of 300 characters: 3,600, which fits.
+  await sarvam.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"});
+  assert.equal(translated,12);
+  // Sixteen distinct quotes of about 300 characters: over 4,600, which does not.
+  const sixteen=structuredClone(big);
+  sixteen.nodes.forEach((node,n)=>{node.cueAnchor={segmentId:"s"+(n+1),quote:long(n).slice(n+1)};});
+  translated=0;
+  const refused=new Sarvam("test-key",stub(url=>{if(url.endsWith("/translate"))translated++;return response(url.endsWith("/translate")?{translated_text:"x"}:chat(sixteen));}));
+  await assert.rejects(refused.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"}),/more steps than one lesson holds/);
+  assert.equal(translated,0);
+});

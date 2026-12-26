@@ -23,8 +23,8 @@ const prismByte = 0.004; // sarvam-prism, ₹4 per million input tokens and noth
 // sarvam-105b is listed at an introductory price ending with 2026, so read the list again in January.
 const chatToken: Record<string, [number, number]> = { "sarvam-105b": [0.01, 0.025], "glm5.3-flash": [0.0135, 0.045] };
 // The largest bill one request can cause, held before the call and refunded down to the metered
-// spend. compile: 30 s of audio (245), one proposal for a 4,000-character transcript (under 400)
-// and sixteen 300-character quotes (9,600). speak: one 400-character step. rehearse: 8,000
+// spend. compile: 30 s of audio (245), up to two proposals for a 4,000-character transcript (under
+// 400 each) and the 4,600 quoted characters the adapter allows (9,200). speak: one 400-character step. rehearse: 8,000
 // characters of step context to glm5.3-flash with 800 output tokens (under 400). triage: 6,000
 // characters to Prism (under 80). dictate: 30 s (259). document: one page.
 const reservation = { compile: 10_500, speak: 1_200, rehearse: 500, triage: 100, dictate: 300, document: 1_000 };

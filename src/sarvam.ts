@@ -268,10 +268,11 @@ export class Sarvam {
     // Such a proposal is never used; the request is made once more before the compile is given up.
     const proposed = await propose() ?? await propose();
     if (!proposed) throw new OperatorError('A proposed quote does not match its original transcript segment.');
-    // The hosted budget holds enough for 4,800 translated characters, so a proposal may not quote more.
+    // The hosted hold for a compile covers two proposal requests and 4,600 translated characters, so a
+    // proposal may not quote more.
     const quotedChars = [...new Set(proposed.nodes.flatMap(node => [node.anchor.quote, ...(node.cueAnchor ? [node.cueAnchor.quote] : [])]))]
       .reduce((total, quote) => total + quote.length, 0);
-    if (proposed.nodes.length > 12 || quotedChars > 4_800) {
+    if (proposed.nodes.length > 12 || quotedChars > 4_600) {
       throw new OperatorError('This explanation has more steps than one lesson holds. Split it into two lessons of up to twelve steps.');
     }
     const { nodes, edges } = repairStructure(proposed, segments);
