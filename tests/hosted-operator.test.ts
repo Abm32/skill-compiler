@@ -231,7 +231,9 @@ test("the meter prices each real adapter request before it is sent", async () =>
   }) as typeof fetch));
 
   await sarvam.draft({ transcript: source, sourceLanguage: "ml-IN", targetLanguage: "en-IN" });
-  const text = Math.ceil(proposalBytes / 100) + 50 + 2 * (quotes[0]!.length + quotes[1]!.length);
+  // The whole-lesson request is answered here with one line for two steps, so each step is then sent by itself:
+  // both attempts are priced, the first with the line break between the steps.
+  const text = Math.ceil(proposalBytes / 100) + 50 + 2 * (source.length + quotes[0]!.length + quotes[1]!.length);
   assert.ok(proposalBytes > 1_000);
   assert.equal(spent, text, "a proposal priced from its request size, plus two credits per thousand translated characters");
 

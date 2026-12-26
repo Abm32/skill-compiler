@@ -30,10 +30,13 @@ test("adapter uses exact provider endpoint and preserves source quotes; translat
     assert.ok(url.endsWith("/translate"));
     const data=JSON.parse(String(options.body));
     assert.equal(data.source_language_code,"ml-IN");
-    return response({translated_text:data.input.includes("ചതുര")?"Place a square sheet.":"Fold the corner."});
+    // The whole lesson arrives as one request, one step to a line, and is answered the same way.
+    assert.equal(data.input,proposal.nodes.map(node=>node.anchor.quote).join("\n"));
+    return response({translated_text:"Place a square sheet.\nFold the corner."});
   }));
   const result=await sarvam.draft(input);
-  assert.deepEqual(paths,["/v2/chat/completions","/translate","/translate"]);
+  assert.deepEqual(paths,["/v2/chat/completions","/translate"]);
+  assert.equal(result.graph.nodes[1]!.translation,"Fold the corner.");
   assert.equal(result.graph.nodes[0]!.instruction,proposal.nodes[0]!.anchor.quote);
   assert.equal(result.graph.nodes[0]!.translation,"Place a square sheet.");
   assert.deepEqual(validateGraph(result.graph),[]);
@@ -132,7 +135,9 @@ test("all ten Indic practice languages and English use their exact mocked Transl
     const p=editCue(createProject(code),c.nodeId,c.sourceCue,c.learnerCue);
     const release=publish(reviewDraft(reviewDraft(p,"source"),"translation"));
     assert.deepEqual(await client.speak(JSON.parse(exportRelease(release,1)),"tuck"),wav);
-    assert.deepEqual(calls,code==="ml-IN"?["chat","speak"]:["chat","translate","translate","speak"]);
+    // The mock answers the whole-lesson request with one line for two steps, so that answer is not used
+    // and each step is translated by itself.
+    assert.deepEqual(calls,code==="ml-IN"?["chat","speak"]:["chat","translate","translate","translate","speak"]);
   }
 });
 test("the structure Sarvam proposed for a Hindi lesson on 2026-12-26 becomes a draft a teacher can finish",async()=>{
@@ -162,4 +167,50 @@ test("a proposal with a real branch keeps its structure; a one-way choice inside
   assert.deepEqual(graph.nodes.map(node=>node.id+":"+node.kind),["a:start","b:choice","c:action","d:finish"]);
   assert.deepEqual(graph.edges.map(edge=>edge.label),["","no","yes",""]);
   assert.deepEqual(validateGraph(graph).map(issue=>issue.code+" "+issue.nodeId),["missing_cue b","missing_cue c"]);
+});
+test("a sound proposal is never reordered, even when it differs from the spoken order",async()=>{
+  const text="ഒന്ന്.\nരണ്ട്.\nമൂന്ന്.";
+  const at=(n:number,quote:string)=>({segmentId:"s"+n,quote});
+  // The model put the second sentence first, as a teacher who says "before that" would mean.
+  const sound={title:"t",nodes:[
+    {id:"n1",kind:"start",anchor:at(2,"രണ്ട്.")},{id:"n2",kind:"action",anchor:at(1,"ഒന്ന്.")},{id:"n3",kind:"finish",anchor:at(3,"മൂന്ന്.")},
+  ],edges:[{from:"n1",to:"n2",label:"then"},{from:"n2",to:"n3",label:"then"}]};
+  const sarvam=new Sarvam("test-key",stub(url=>url.endsWith("/v2/chat/completions")?response(chat(sound)):response({translated_text:"x"})));
+  const {graph}=await sarvam.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"});
+  assert.deepEqual(graph.nodes.map(node=>node.id+":"+node.kind+":"+node.instruction),["n1:start:രണ്ട്.","n2:action:ഒന്ന്.","n3:finish:മൂന്ന്."]);
+  assert.deepEqual(graph.edges,[{from:"n1",to:"n2",label:""},{from:"n2",to:"n3",label:""}]);
+});
+test("a lesson is translated in one request only when it fits and one line returns for each step",async()=>{
+  const long="\u0d15".repeat(290)+".";
+  const text=[1,2,3,4,5,6,7].map(n=>n+long).join("\n");
+  const steps={title:"t",nodes:[1,2,3,4,5,6,7].map(n=>({id:"s"+n,kind:n===1?"start":n===7?"finish":"action",anchor:{segmentId:"s"+n,quote:n+long}})),
+    edges:[1,2,3,4,5,6].map(n=>({from:"s"+n,to:"s"+(n+1),label:""}))};
+  const inputs:string[]=[];
+  const sarvam=new Sarvam("test-key",stub((url,options)=>{
+    if(url.endsWith("/v2/chat/completions")) return response(chat(steps));
+    const {input}=JSON.parse(String(options.body));
+    inputs.push(input);
+    return response({translated_text:"step "+input[0]});
+  }));
+  const {graph}=await sarvam.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"});
+  // 7 steps of 292 characters pass the endpoint's 2,000: no whole-lesson request is made.
+  assert.equal(inputs.length,7);
+  assert.ok(inputs.every(sent=>!sent.includes("\n")));
+  assert.deepEqual(graph.nodes.map(node=>node.translation),[1,2,3,4,5,6,7].map(n=>"step "+n));
+});
+test("a cue the teacher spoke is translated on its own line of the same request",async()=>{
+  const text="ഒന്ന്. കാണാം.\nരണ്ട്.";
+  const cued={title:"t",nodes:[
+    {id:"a",kind:"start",anchor:{segmentId:"s1",quote:"ഒന്ന്."},cueAnchor:{segmentId:"s1",quote:"കാണാം."}},
+    {id:"b",kind:"finish",anchor:{segmentId:"s2",quote:"രണ്ട്."}},
+  ],edges:[{from:"a",to:"b",label:""}]};
+  let sent="";
+  const sarvam=new Sarvam("test-key",stub((url,options)=>{
+    if(url.endsWith("/v2/chat/completions")) return response(chat(cued));
+    sent=JSON.parse(String(options.body)).input;
+    return response({translated_text:"One.\r\n\r\n Seen. \nTwo."});
+  }));
+  const {graph}=await sarvam.draft({transcript:text,sourceLanguage:"ml-IN",targetLanguage:"en-IN"});
+  assert.equal(sent,"ഒന്ന്.\nകാണാം.\nരണ്ട്.");
+  assert.deepEqual(graph.nodes.map(node=>[node.translation,node.cue]),[["One.","Seen."],["Two.",""]]);
 });

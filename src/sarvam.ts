@@ -40,7 +40,7 @@ const completion = z.object({
 const transcription = z.object({
   transcript: z.string().min(1), language_code: z.string(), words: z.unknown().optional(),
 });
-const translation = z.object({ translated_text: z.string().trim().min(1).max(2_000) });
+const translation = (limit: number) => z.object({ translated_text: z.string().trim().min(1).max(limit) });
 const speech = z.object({ audios: z.array(z.string().min(1)).length(1) });
 const reviewedRelease = z.object({
   schemaVersion: z.literal(1), kind: z.literal('reviewed-release'),
@@ -66,13 +66,15 @@ type Proposal = z.infer<typeof proposal>;
  * Debug edits cues and wording, never structure, so a structural mistake in a proposal would leave
  * a draft nobody can publish. Two live compiles of one Hindi explanation (2026-12-26) both marked
  * "if the knot did not form, wrap again" as a choice with one way out, and put it before the step
- * it follows. A choice with one way out becomes a plain step, and a proposal left with no branch is
- * laid out in the order the teacher spoke. Call after every quote has been found in its segment.
+ * it follows. A choice with one way out becomes a plain step. Only when that repair leaves no branch
+ * at all are the steps laid out in the order the teacher spoke; a proposal that was already sound
+ * keeps the order and branches it came with. Call after every quote has been found in its segment.
  */
 function repairStructure({ nodes, edges }: Proposal, segments: Graph['segments']): Pick<Proposal, 'nodes' | 'edges'> {
   const exits = (id: string) => edges.filter(edge => edge.from === id).length;
-  const steps = nodes.map(node => node.kind === 'choice' && exits(node.id) < 2 ? { ...node, kind: 'action' as const } : node);
-  if (steps.length < 2 || steps.some(node => node.kind === 'choice')) {
+  const oneWay = (node: Proposal['nodes'][number]) => node.kind === 'choice' && exits(node.id) < 2;
+  const steps = nodes.map(node => oneWay(node) ? { ...node, kind: 'action' as const } : node);
+  if (!nodes.some(oneWay) || steps.some(node => node.kind === 'choice')) {
     // Outside a choice a label is not a decision, and Learn would print it on the button.
     return { nodes: steps, edges: edges.map(edge => exits(edge.from) < 2 ? { ...edge, label: '' } : edge) };
   }
@@ -259,16 +261,26 @@ export class Sarvam {
       })),
     });
     const translations = new Map<string, string>();
+    const send = async (text: string, limit: number): Promise<string> => readSchema(translation(limit), await this.#post('/translate', {
+      input: text, source_language_code: sourceLanguage, target_language_code: targetLanguage,
+      model: 'sarvam-translate:v1',
+    }), 'Sarvam returned an empty or oversized translation.').translated_text;
+    const quotes = [...new Set(graph.nodes.flatMap(node => [node.instruction, ...(node.cueAnchor ? [node.cueAnchor.quote] : [])]))];
+    // Translated one sentence at a time, five of seven Hindi steps changed meaning (2026-12-26); sent
+    // together, one step to a line, two did. So the lesson goes as one request when it fits the
+    // endpoint's 2,000 characters, and is used only if one line comes back for each line sent.
+    const lesson = quotes.join('\n');
+    if (sourceLanguage !== targetLanguage && quotes.length > 1 && lesson.length <= 2_000 && quotes.every(quote => !/[\n\r]/u.test(quote))) {
+      const lines = (await send(lesson, 8_000)).split(/[\n\r]+/u).map(line => line.trim()).filter(Boolean);
+      if (lines.length === quotes.length) quotes.forEach((quote, index) => translations.set(quote, lines[index]!));
+    }
     const translate = async (text: string): Promise<string> => {
       if (sourceLanguage === targetLanguage) return text;
       const existing = translations.get(text);
       if (existing !== undefined) return existing;
-      const result = readSchema(translation, await this.#post('/translate', {
-        input: text, source_language_code: sourceLanguage, target_language_code: targetLanguage,
-        model: 'sarvam-translate:v1',
-      }), 'Sarvam returned an empty or oversized translation.');
-      translations.set(text, result.translated_text);
-      return result.translated_text;
+      const result = await send(text, 2_000);
+      translations.set(text, result);
+      return result;
     };
     for (const node of graph.nodes) {
       node.translation = await translate(node.instruction);
