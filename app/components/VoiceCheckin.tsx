@@ -5,11 +5,8 @@ import { AgentStage, type OrbState } from "./Agent";
 import { addressProblem, clock, microphoneProblem, secondsLeft, voiceOrb, voiceSession, type VoiceEvent } from "./voice-session";
 
 export type VoiceAvailability = VoiceCheckinAvailability | "offline";
-const unavailable: Record<Exclude<VoiceAvailability, "available">, string> = {
-  offline: "Voice check-in runs only on the private local operator",
-  refused: "Voice check-in is not available on this shared demo",
-  not_configured: "Private operator has no voice agent configured",
-};
+// Where speaking is not offered, a learner is shown nothing about it; only someone running the private studio is told why.
+const notConfigured = "The private studio has no voice agent set up";
 const ending = { learner: "", limit: "The 90 seconds are up. ", agent: "The voice agent ended the check-in. ", dropped: "The voice connection dropped. " };
 const agentLabel = { connecting: "Connecting", listening: "Listening", speaking: "Agent speaking" };
 
@@ -156,7 +153,7 @@ export default function VoiceCheckin({ availability, onUse, onVoice }: Props) {
     else panel.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [phase]);
 
-  if (availability !== "available") return <p className="talk-off"><b>Talk it through</b> {unavailable[availability]}</p>;
+  if (availability !== "available") return availability === "not_configured" ? <p className="talk-off"><b>Talk it through</b> {notConfigured}</p> : null;
 
   const said = lines.length > 0 && <ol ref={transcript} className="talk-transcript" aria-label="Check-in transcript" aria-live="polite" tabIndex={0}>
     {lines.map((line, index) => <li key={index} className={line.role === "user" ? "from-learner" : "from-agent"}>

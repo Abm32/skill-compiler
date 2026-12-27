@@ -9,8 +9,8 @@ const sans = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-sans", 
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Skill Compiler | Lesson studio",
-  description: "Review a teacher’s words, repair a procedural cue, and learn from a versioned guide.",
+  title: "Skill Compiler | Teach a hands-on skill by explaining it once",
+  description: "Say how you do it in your own language. Get a step-by-step lesson in the learner’s language, and check every step before a learner sees it.",
 };
 export const viewport: Viewport = { themeColor: "#0a0b0d", colorScheme: "dark" };
 

@@ -98,7 +98,7 @@ export function Agent({ state = "idle", line, pipeline, inline = false, orbRef, 
       <div className="agent-head">
         <Orb state={state} size={inline ? "small" : "hero"} orbRef={orbRef} ack={ack} transitionName={inline ? undefined : "agent-orb"} />
         <div className="agent-voice">
-          <p className="agent-state"><i />Compiler agent<span>{stateLabel[state]}</span></p>
+          <p className="agent-state"><i />Your guide<span>{stateLabel[state]}</span></p>
           <p className="agent-line" aria-live="polite">
             <span key={line} className="say">{line.split(" ").map((word, index) =>
               <span key={index} style={{ "--w": index } as CSSProperties}>{word} </span>)}</span>

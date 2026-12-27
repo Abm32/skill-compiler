@@ -9,20 +9,20 @@ export default function SpokenGuidance({release,nodeId,onVoice}:{release:unknown
   if(!status.configured)return null;
   async function speak(){
     if(!consent||busy)return;
-    setBusy(true);onVoice?.("thinking");setNotice("Requesting spoken guidance from Sarvam.");
+    setBusy(true);onVoice?.("thinking");setNotice("Asking Sarvam to read this step.");
     try{
       const response=await localRequest("speak",{consent:true,release,nodeId});
       const blob=await response.blob();
       if(!active.current)return;
       if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);
-      objectUrl.current=URL.createObjectURL(blob);setUrl(objectUrl.current);setConsent(false);setNotice("Audio ready. Compare what you hear with the reviewed text.");
-    }catch(e){if(active.current)setNotice(e instanceof Error?e.message:"Speech request failed.");}
+      objectUrl.current=URL.createObjectURL(blob);setUrl(objectUrl.current);setConsent(false);setNotice("Ready. Press play, and check it against the words on screen.");
+    }catch(e){if(active.current)setNotice(e instanceof Error?e.message:"The step could not be read aloud.");}
     finally{if(active.current){setBusy(false);onVoice?.("idle");void refresh();}}
   }
-  return <section className="edit-section spoken"><p className="eyebrow">Optional spoken guidance</p>
-    <label className="consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I agree to send this reviewed step and cue to Sarvam for speech generation.</label>
-    <button type="button" className="btn secondary" disabled={!consent||busy||status.remaining<1} onClick={()=>void speak()}>{busy?"Generating…":"Generate spoken guidance"}</button>
-    {url&&<audio controls src={url} aria-label="Sarvam spoken guidance" onPlay={()=>onVoice?.("speaking")} onPause={()=>onVoice?.("idle")} onEnded={()=>onVoice?.("idle")}/>}
+  return <section className="edit-section spoken"><p className="eyebrow">Hear this step</p>
+    <label className="consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I allow this step to be sent to Sarvam, an online service, to be read aloud.</label>
+    <button type="button" className="btn secondary" disabled={!consent||busy||status.remaining<1} onClick={()=>void speak()}>{busy?"Getting the voice…":"Read it aloud"}</button>
+    {url&&<audio controls src={url} aria-label="This step, read aloud" onPlay={()=>onVoice?.("speaking")} onPause={()=>onVoice?.("idle")} onEnded={()=>onVoice?.("idle")}/>}
     <p role="status" className="field-note">{notice}</p>
   </section>;
 }

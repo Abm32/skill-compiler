@@ -6,16 +6,17 @@ import Debug from "./components/Debug";
 import Learn from "./components/Learn";
 import { Agent, AgentStage, Orb, type Voice } from "./components/Agent";
 import { Header, Toast } from "./components/Shell";
-import { Arrow, Icon, downloadText, languageName, morph, type Mode } from "./components/common";
+import { Arrow, Icon, downloadText, languageName, morph, stepLabel, type Mode } from "./components/common";
 import { diffGraphs, validateGraph } from "../src/graph";
 import { htmlLanguageTag, isStudioLanguage, studioLanguages, type StudioLanguage } from "../src/languages";
 import {createProject,editCue,editTranslation,exportDraft,exportRelease,importDraft,publish,reportStuck,restoreProject,reviewDraft,type Project} from "../src/project";
 
 const key="skill-compiler:studio:v1";
-const stages:{stage:Mode;detail:string}[]=[
-  {stage:"Teach",detail:"Capture and map the source"},
-  {stage:"Debug",detail:"Repair and review the draft"},
-  {stage:"Learn",detail:"Follow a reviewed release"},
+// The middle stage is "Check" to the people using it; "Debug" stays only as its name in the code.
+const stages:{stage:Mode;label:string;detail:string}[]=[
+  {stage:"Teach",label:"Teach",detail:"Say how you do it"},
+  {stage:"Debug",label:"Check",detail:"Fix and check every step"},
+  {stage:"Learn",label:"Learn",detail:"Follow the finished lesson"},
 ];
 
 export default function Home() {
@@ -60,13 +61,13 @@ export default function Home() {
         setProject(p);
         setVersion(p.releases.at(-1)?.version??0);
       }
-    } catch { note("The saved project could not be restored; a synthetic draft is loaded.",true); }
+    } catch { note("Your saved lesson could not be opened, so the sample lesson is shown.",true); }
     setLoaded(true);
   },[]);
   useEffect(()=>{
     if(loaded) {
       try {localStorage.setItem(key,JSON.stringify(project));}
-      catch {note("Local browser storage is unavailable; export your draft before leaving.",true);}
+      catch {note("This browser cannot save your work. Save the lesson as a file before you leave.",true);}
     }
   },[project,loaded]);
   const issues=validateGraph(project.draft);
@@ -77,7 +78,7 @@ export default function Home() {
   // A change the agent's own sentence already reports needs no notice; the orb acknowledges it instead.
   function change(transform:(p:Project)=>Project,message="") {
     try { const updated=transform(project);invalidateStudio();setProject(updated);note(message);setAck(count=>count+1);return true; }
-    catch(e){note(e instanceof Error?e.message:"Unable to make this change.",true);return false;}
+    catch(e){note(e instanceof Error?e.message:"That change could not be made.",true);return false;}
   }
   function invalidateStudio(){setStudioEpoch(++epoch.current);}
   function navigate(stage:Mode){
@@ -100,50 +101,57 @@ export default function Home() {
   function openLearn(v:number){setVersion(v);navigate("Learn");}
   function acceptOperatorDraft(payload:unknown){
     if(epoch.current!==studioEpoch)return false;
-    if(project.releases.length>0&&!window.confirm("Replace this local studio with a new unreviewed draft? Export your history first if needed."))return false;
+    if(project.releases.length>0&&!window.confirm("Replace the lesson you have now, and its finished versions, with this new one? Save it as a file first if you want to keep it."))return false;
     try{const p=importDraft(JSON.stringify(payload));replaceStudio(p,p.draft.nodes[0]?.id??"",p.draft.repaired
-      ?"Sarvam proposal imported as an unreviewed draft, repaired. Its structure had a fault, so the steps are in the order you spoke and any choice or retry is a plain sentence."
-      :"Sarvam proposal imported as an unreviewed draft. Check that the steps are in the order you teach them.");return true;}catch(e){note(e instanceof Error?e.message:"Invalid draft.",true);return false;}
+      ?"Your lesson is here, with a repair. The steps Sarvam sent did not fit together, so they are in the order you spoke and any choice or retry is a plain sentence."
+      :"Your lesson is here. Check that the steps are in the order you teach them.");return true;}catch(e){note(e instanceof Error?e.message:"That lesson could not be opened.",true);return false;}
   }
   async function loadFile(e:ChangeEvent<HTMLInputElement>){
     const file=e.target.files?.[0];e.target.value="";
     if(!file)return;
-    if(file.size>4_000_000){note("Choose a JSON file under 4 MB.",true);return;}
+    if(file.size>4_000_000){note("Choose a lesson file under 4 MB.",true);return;}
     const importEpoch=epoch.current;
     try {
-      if(project.releases.length>0&&!window.confirm("Importing replaces this studio. Export existing releases first if needed."))return;
+      if(project.releases.length>0&&!window.confirm("Opening a file replaces the lesson you have now and its finished versions. Save it as a file first if you want to keep it."))return;
       const p=importDraft(await file.text());
       if(importEpoch!==epoch.current)return;
-      replaceStudio(p,p.draft.nodes[0]?.id??"","Imported as an unreviewed draft. Local review is required.");
-    } catch(e){if(importEpoch===epoch.current)note(e instanceof Error?e.message:"Invalid import.",true);}
+      replaceStudio(p,p.draft.nodes[0]?.id??"","Lesson file opened. Check it before a learner sees it.");
+    } catch(e){if(importEpoch===epoch.current)note(e instanceof Error?e.message:"That file could not be opened.",true);}
   }
+  // What changed between the last two versions, by step number.
+  const changes=diff&&([["Changed",diff.changed],["Added",diff.added],["Removed",diff.removed]] as const).filter(([,ids])=>ids.length)
+    .map(([word,ids])=>`${word}: ${ids.map(id=>stepLabel(latest!.graph.nodes.some(n=>n.id===id)?latest!.graph:previous!.graph,id)).join(", ")}`).join(" · ");
   return <main className="studio">
-    <Header chip="Local workspace" onMenuClose={()=>{setConfirmReset(false);setConfirmPractice(false);}}
-      nav={<nav className="stage-nav" aria-label="Studio stages" style={{"--i":stages.findIndex(s=>s.stage===mode)} as CSSProperties}>
+    <Header chip="Saved on this device" onMenuClose={()=>{setConfirmReset(false);setConfirmPractice(false);}}
+      nav={<nav className="stage-nav" aria-label="Stages" style={{"--i":stages.findIndex(s=>s.stage===mode)} as CSSProperties}>
         <span className="stage-thumb" aria-hidden="true"/>
-        {stages.map(({stage,detail},i)=><button key={stage} type="button" title={detail} aria-label={`0${i+1} ${stage}`} aria-current={mode===stage?"page":undefined} onClick={()=>{if(stage==="Learn"&&!version)setVersion(latest?.version??0);navigate(stage);}} className={mode===stage?"active":""}>
-          <span className="stage-index">0{i+1}</span>{stage}
+        {stages.map(({stage,label,detail},i)=><button key={stage} type="button" title={detail} aria-label={`${i+1} ${label}`} aria-current={mode===stage?"page":undefined} onClick={()=>{if(stage==="Learn"&&!version)setVersion(latest?.version??0);navigate(stage);}} className={mode===stage?"active":""}>
+          <span className="stage-index">{i+1}</span>{label}
         </button>)}
       </nav>}
       menu={close=><>
         <div className="menu-group">
           <p className="menu-label">This lesson</p>
-          <label className="menu-item file-button"><Icon name="import"/>Import JSON<input type="file" accept=".json,application/json" onChange={e=>{close();void loadFile(e);}}/></label>
-          <button type="button" className="menu-item" onClick={()=>{downloadText(exportDraft(project),"skill-draft.json");close();}}><Icon name="export"/>Export draft</button>
-          <button type="button" className="menu-item" aria-expanded={confirmReset} onClick={()=>{setConfirmReset(!confirmReset);setConfirmPractice(false);}}><Icon name="reset"/>Clear project</button>
-          {confirmReset&&<div className="confirm" role="alert"><p>Discard local history, unsent input and recordings, and restore the synthetic sample? </p><div className="button-row"><button type="button" className="btn danger" onClick={()=>{replaceStudio(createProject(),"tuck","Local project cleared.");close();}}>Confirm reset</button><button type="button" className="btn secondary" onClick={()=>setConfirmReset(false)}>Cancel</button></div></div>}
+          <button type="button" className="menu-item" aria-expanded={confirmReset} onClick={()=>{setConfirmReset(!confirmReset);setConfirmPractice(false);}}><Icon name="reset"/>Start over</button>
+          {confirmReset&&<div className="confirm" role="alert"><p>Throw away this lesson, its finished versions and anything typed or recorded, and bring back the sample? </p><div className="button-row"><button type="button" className="btn danger" onClick={()=>{replaceStudio(createProject(),"tuck","Started over. The sample lesson is back.");close();}}>Yes, start over</button><button type="button" className="btn secondary" onClick={()=>setConfirmReset(false)}>Cancel</button></div></div>}
         </div>
         <div className="menu-group practice-switcher">
-          <label className="menu-label" htmlFor="practice-language">New synthetic practice</label>
+          <label className="menu-label" htmlFor="practice-language">Sample lesson for a learner who reads</label>
           <div className="practice-row">
             <select id="practice-language" value={practiceLanguage} onChange={e=>{if(isStudioLanguage(e.target.value)){setPracticeLanguage(e.target.value);setConfirmPractice(false);}}}>
               {studioLanguages.map(({code,name,native})=><option key={code} value={code}>{name}{native!==name?" · "+native:""}</option>)}
             </select>
             <button type="button" className="btn secondary" onClick={()=>{setConfirmPractice(true);setConfirmReset(false);}}>Load sample</button>
           </div>
-          {confirmPractice&&<div className="confirm" role="alert"><p>Replace this local project, including releases, unsent input and recordings, with a new {languageName(practiceLanguage)} synthetic practice sample? Export your current work first if needed. Sample translations are not independently language-reviewed. </p><div className="button-row"><button type="button" className="btn primary" onClick={()=>{replaceStudio(createProject(practiceLanguage),"tuck","Synthetic practice loaded. The learner translation needs local review.");close();}}>Confirm new sample</button><button type="button" className="btn secondary" onClick={()=>setConfirmPractice(false)}>Cancel</button></div></div>}
+          {confirmPractice&&<div className="confirm" role="alert"><p>Replace this lesson, its finished versions and anything typed or recorded, with the sample in {languageName(practiceLanguage)}? Save your lesson as a file first if you want to keep it. The sample’s wording has not been checked by a language expert. </p><div className="button-row"><button type="button" className="btn primary" onClick={()=>{replaceStudio(createProject(practiceLanguage),"tuck","Sample loaded. Its wording still needs your check.");close();}}>Yes, load it</button><button type="button" className="btn secondary" onClick={()=>setConfirmPractice(false)}>Cancel</button></div></div>}
         </div>
         <div className="menu-group">
+          <p className="menu-label">Lesson files</p>
+          <label className="menu-item file-button"><Icon name="import"/>Open a lesson file<input type="file" accept=".json,application/json" onChange={e=>{close();void loadFile(e);}}/></label>
+          <button type="button" className="menu-item" onClick={()=>{downloadText(exportDraft(project),"skill-draft.json");close();}}><Icon name="export"/>Save lesson as a file</button>
+        </div>
+        <div className="menu-group">
+          <p className="menu-label">For developers</p>
           <a href="./labs.html" className="menu-item"><Icon name="labs"/>Skill Labs<Arrow/></a>
           <a href="https://github.com/Abm32/skill-compiler" className="menu-item"><Icon name="link"/>GitHub<Arrow/></a>
         </div>
@@ -153,35 +161,39 @@ export default function Home() {
       <div>
         <p className="eyebrow">For anyone who teaches a hands-on skill</p>
         <p className="pitch-headline">Explain it once. Find the step that leaves a learner stuck.</p>
-        <p className="pitch-sub">Skill Compiler turns a teacher’s own explanation into a step-by-step lesson in the learner’s language, points at the instruction with nothing to look for, and releases it only after the teacher has reviewed it.</p>
+        <p className="pitch-sub">Say how you do it, in your own language. You get a step-by-step lesson in the learner’s language, and you check every step before a learner sees it.</p>
       </div>
       <div className="pitch-try">
-        <p className="eyebrow" id="pitch-try">Try it in a minute, no sign-up or microphone</p>
-        <ol aria-labelledby="pitch-try"><li>Fix the flagged step in Debug</li><li>Verify source and translation, then publish</li><li>Follow it in Learn</li></ol>
+        <p className="eyebrow" id="pitch-try">Try the sample in a minute</p>
+        <ol aria-labelledby="pitch-try"><li>Fix the one step that is flagged</li><li>Say yes to both languages, then finish</li><li>Follow the lesson like a learner</li></ol>
         <a className="text-button" href="./walkthrough.mp4" target="_blank" rel="noreferrer">Watch the walkthrough (72 s, no sound) <Arrow/></a>
       </div>
     </section>}
     <section className="lesson-bar compact" aria-label="Current lesson">
       <div className="lesson-identity">
         <p className="lesson-breadcrumb"><span>Lesson</span><span className="language-pair">{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</span></p>
-        <h1 lang={htmlLanguageTag(project.draft.targetLanguage)}>{project.draft.title||"Untitled lesson"}</h1>
+        <h1 lang={htmlLanguageTag(project.draft.targetLanguage)}>{project.draft.title||"Lesson without a name"}</h1>
       </div>
       <div className="project-status">
-        <span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"diagnostic":"diagnostics"}` : "No structural findings"}</span>
-        <span className="status-pill">{project.releases.length} {project.releases.length===1?"release":"releases"}</span>
+        <span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"thing":"things"} to fix` : "Nothing to fix"}</span>
+        <span className="status-pill">{latest ? `Version ${latest.version} ready` : "Not finished yet"}</span>
       </div>
     </section>
     {docked&&<div className="agent-dock" aria-hidden="true" data-state={voice.state??"idle"}><Orb size="mini" state={voice.state} ack={ack}/><p>{voice.line}</p></div>}
     <AgentStage.Provider value={stage}>
     <div className={`workspace-grid ${mode.toLowerCase()}-grid`}>
-      <aside className="rail" aria-label="Compiler agent"><Agent {...voice} orbRef={orb} ack={ack}/><div className="rail-slot" ref={setSlot}/></aside>
-      {mode==="Teach"&&<Teach key={studioEpoch} graph={project.draft} selected={node} issues={issues} onSelect={setSelected} onDebug={openDebug} onDraft={acceptOperatorDraft}/>}
-      {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{change(p=>editCue(p,id,s,t));}} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Translation updated. Review this revision again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind));}} onPublish={()=>{if(change(p=>publish(p))){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
-      {mode==="Learn"&&<Learn project={project} version={version} onVersion={setVersion} onReport={(v,id,message)=>{change(p=>reportStuck(p,v,id,message),"Question saved against release v"+v+".");}} onDebug={openDebug} onExport={v=>downloadText(exportRelease(project,v),"skill-release-v"+v+".json")}/>}
+      <aside className="rail" aria-label="Your guide"><Agent {...voice} orbRef={orb} ack={ack}/><div className="rail-slot" ref={setSlot}/></aside>
+      {mode==="Teach"&&<Teach key={studioEpoch} graph={project.draft} issues={issues} onDebug={openDebug} onDraft={acceptOperatorDraft}/>}
+      {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{
+        // After an answer is saved, the next step that still needs one comes up by itself.
+        let next:string|undefined;
+        if(change(p=>{const updated=editCue(p,id,s,t);next=validateGraph(updated.draft).find(issue=>issue.nodeId)?.nodeId;return updated;})&&next)setSelected(next);
+      }} onSaveTranslation={(id,t)=>{change(p=>editTranslation(p,id,t),"Saved. Please check both languages again.");}} onReview={kind=>{change(p=>reviewDraft(p,kind));}} onPublish={()=>{if(change(p=>publish(p))){setVersion((latest?.version??0)+1);}}} onLearn={openLearn}/>}
+      {mode==="Learn"&&<Learn project={project} version={version} onVersion={setVersion} onReport={(v,id,message)=>{change(p=>reportStuck(p,v,id,message),"Question sent. The teacher sees it on this step of version "+v+".");}} onDebug={openDebug} onExport={v=>downloadText(exportRelease(project,v),"skill-release-v"+v+".json")}/>}
     </div>
     </AgentStage.Provider>
-    {diff&&<section className="panel quiet version-diff"><p className="eyebrow">Version history</p><h2>v{previous!.version} → v{latest!.version}</h2><p>Changed: {diff.changed.join(", ")||"None"} · Added: {diff.added.join(", ")||"None"} · Removed: {diff.removed.join(", ")||"None"}</p></section>}
+    {diff&&<section className="panel quiet version-diff"><p className="eyebrow">What changed</p><h2>Version {previous!.version} to version {latest!.version}</h2><p>{changes||"Nothing changed."}</p></section>}
     <Toast notice={notice} sticky={sticky} onDismiss={dismiss}/>
-    <footer><strong>Skill Compiler · Research prototype</strong><p>Sample data is synthetic. Review is a local attestation, not proof of identity or skill completeness. Recording does not send data automatically.</p></footer>
+    <footer><strong>Skill Compiler · Research prototype</strong><p>The sample lesson is made up. Your yes on this device is your own word, not proof of who you are or that a lesson is complete. Nothing is recorded or sent unless you press a button.</p></footer>
   </main>;
 }

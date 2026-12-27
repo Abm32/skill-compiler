@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { graphRevision, type Graph } from "../../src/graph";
 import { htmlLanguageTag } from "../../src/languages";
 import { buildTeacherQaMessage, isStaleReview, replyRequestId, teacherQaResult, type TeacherQaRejection, type TeacherQaResult } from "../../src/labs/teacher-qa";
-import { Arrow, SourceQuote, stepName } from "./common";
+import { Arrow, SourceQuote, stepLabel } from "./common";
 
 // Review by hand: the teacher copies a request out, pastes it into their own reviewer, and pastes the reply
 // back. This file makes no network request. Every copied request carries a fresh ID that the reply must repeat,
@@ -117,14 +117,14 @@ export function OutsideSuggestions({ graph, result, onSelect }: { graph: Graph; 
           <span className="meta">Original words · <code>{candidate.segmentId}</code></span>
           <p className="suggestion-source" lang={htmlLanguageTag(graph.sourceLanguage)}><SourceQuote text={segment?.text ?? candidate.quote} quote={candidate.quote} /></p>
           {steps.length ? steps.map(node => <button key={node.id} type="button" className="text-button" data-testid={`open-suggestion-${index}-${node.id}`}
-            onClick={() => { onSelect(node.id); bringIntoView(document.querySelector(".editor-panel")); }}>Open the {stepName(node.id).toLowerCase()} step <Arrow /></button>)
-            : <span className="meta">No step uses this segment</span>}
+            onClick={() => { onSelect(node.id); bringIntoView(document.querySelector(".editor-panel")); }}>Go to {stepLabel(graph, node.id).toLowerCase()} <Arrow /></button>)
+            : <span className="meta">No step uses these words</span>}
         </li>;
       })}</ol> : <p className="no-suggestions">{result.reason === "empty_reply" ? "The reply was empty."
         : result.reason === "no_json_list" ? "The reply held no list of suggestions. Ask the reviewer to answer with the list only."
         : dropped ? "No returned item passed the checks." : "The reviewer listed nothing to check."}</p>}
       {dropped > 0 && <p className="field-note" data-testid="review-dropped">{dropped} returned {dropped === 1 ? "item was" : "items were"} dropped: {causes.map(cause => result.rejected[cause] + " " + droppedBecause[cause]).join(", ")}.</p>}
-      <p className="field-note">Suggestions from an outside reviewer, for you to decide on. Nothing in the lesson has changed, and no review or release depends on them.</p>
+      <p className="field-note">Suggestions from an outside reviewer, for you to decide on. Nothing in the lesson has changed, and finishing the lesson does not depend on them.</p>
     </section>
   );
 }
