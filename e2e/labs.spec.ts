@@ -55,6 +55,6 @@ test("local mock completes two advisory labs without changing the source project
   await expect(page.getByRole("heading",{name:"Suggested route: ambiguity"})).toBeVisible();
   await expect(page.getByText(/no lesson has changed/)).toBeVisible();
   await page.getByRole("link",{name:"Lesson studio"}).click();
-  await page.getByRole("button",{name:"02 Debug"}).click();
+  await page.getByRole("button",{name:"2 Check"}).click();
   await expect(page.getByTestId("publish")).toBeDisabled();
 });

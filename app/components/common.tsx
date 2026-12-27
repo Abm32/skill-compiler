@@ -30,6 +30,30 @@ export function stepName(id: string) {
   return id.replace(/[-_]+/g, " ").replace(/^./, (first) => first.toUpperCase());
 }
 
+/** What people see: "Step 3", counted in the order the lesson lists its steps. */
+export function stepLabel(graph: Graph, id: string) {
+  const index = graph.nodes.findIndex(node => node.id === id);
+  return index < 0 ? stepName(id) : `Step ${index + 1}`;
+}
+
+const plainFinding: Record<string, string> = {
+  missing_cue: "say what the learner should look for.",
+  missing_cue_anchor: "add your own words for what to look for.",
+  missing_instruction: "your words for this step are missing.",
+  missing_translation: "the learner’s words are missing.",
+  choice_count: "a choice needs at least two ways to go on.",
+  choice_label: "every way out of a choice needs a name.",
+  STRUCTURE_REVIEW_REQUIRED: "Read the note above and confirm it.",
+  SOURCE_REVIEW_REQUIRED: "Say yes to your own words.",
+  TRANSLATION_REVIEW_REQUIRED: "Say yes to the learner’s words.",
+};
+
+/** A finding in everyday words. One this page has no words for keeps the validator's own sentence. */
+export function plainIssue(graph: Graph, issue: { code: string; nodeId?: string; message: string }) {
+  const text = plainFinding[issue.code] ?? issue.message;
+  return issue.nodeId ? `${stepLabel(graph, issue.nodeId)}: ${text}` : text.replace(/^./u, first => first.toUpperCase());
+}
+
 export function countWord(count: number) {
   return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][count] ?? String(count);
 }

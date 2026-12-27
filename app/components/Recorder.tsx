@@ -7,13 +7,12 @@ type Phase = "idle" | "requesting" | "recording";
 type Props = {
   onClip?: (clip: Blob | null) => void;
   disabled?: boolean;
-  open?: boolean;
   /** Tells the agent when the microphone is really recording, and how loud it is (0 to 1). */
   onRecording?: (recording: boolean) => void;
   onLevel?: (level: number) => void;
 };
 
-export default function Recorder({ onClip, disabled = false, open = false, onRecording, onLevel }: Props = {}) {
+export default function Recorder({ onClip, disabled = false, onRecording, onLevel }: Props = {}) {
   const [phase, setPhaseState] = useState<Phase>("idle");
   function setPhase(next: Phase) { setPhaseState(next); onRecording?.(next === "recording"); }
   const [seconds, setSeconds] = useState(0);
@@ -76,7 +75,7 @@ export default function Recorder({ onClip, disabled = false, open = false, onRec
 
   async function record() {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setNotice("Recording is unavailable in this browser. The text lesson is ready to use.");
+      setNotice("This browser cannot record. Type your words instead.");
       return;
     }
     const request = ++session.current;
@@ -110,7 +109,7 @@ export default function Recorder({ onClip, disabled = false, open = false, onRec
         setPhase("idle");
         const blob = new Blob(parts, { type: recorder.mimeType || "audio/webm" });
         if (!blob.size) {
-          setNotice("The microphone returned an empty clip. You can try again.");
+          setNotice("Nothing was recorded. Please try again.");
           return;
         }
         if (clipUrl.current) URL.revokeObjectURL(clipUrl.current);
@@ -118,7 +117,7 @@ export default function Recorder({ onClip, disabled = false, open = false, onRec
         const extension = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
         setClip({ url: clipUrl.current, extension });
         onClip?.(blob);
-        setNotice("Clip ready in this tab.");
+        setNotice("Recording ready. Press play to hear it.");
       };
       recorder.start();
       startMeter(device);
@@ -134,7 +133,7 @@ export default function Recorder({ onClip, disabled = false, open = false, onRec
       stopDevices();
       active.current = null;
       setPhase("idle");
-      setNotice("Microphone access or recording failed. Check browser permission to try again.");
+      setNotice("The microphone could not be used. Allow it in your browser, then try again.");
     }
   }
 
@@ -143,26 +142,25 @@ export default function Recorder({ onClip, disabled = false, open = false, onRec
     clipUrl.current = "";
     setClip(null);
     onClip?.(null);
-    setNotice("Clip discarded.");
+    setNotice("Recording deleted.");
   }
 
   return (
-    <details className="disclosure recorder" open={open}>
-      <summary>Record a local source clip</summary>
-      <p>Record up to 25 seconds with the speaker’s permission. The clip stays in this tab until you download it or leave Teach.</p>
+    <div className="recorder">
+      <p>Speak for up to {limitSeconds} seconds. The recording stays on this device until you press Make my lesson.</p>
       <div className="button-row">
         {phase === "recording"
           ? <button type="button" className="btn secondary recording" onClick={stop}><Icon name="stop" />Stop recording ({seconds}s)</button>
           : <button type="button" className="btn secondary" onClick={record} disabled={disabled || phase === "requesting"}><Icon name="mic" />{phase === "requesting" ? "Waiting for microphone…" : "Start recording"}</button>}
       </div>
       {clip && <div className="clip">
-        <audio aria-label="Local source clip" controls src={clip.url} />
+        <audio aria-label="Your recording" controls src={clip.url} />
         <div className="button-row">
-          <a className="text-button" href={clip.url} download={`teacher-clip.${clip.extension}`}>Download clip</a>
-          <button type="button" className="text-button" onClick={discard} disabled={disabled}>Discard clip</button>
+          <a className="text-button" href={clip.url} download={`teacher-clip.${clip.extension}`}>Save recording</a>
+          <button type="button" className="text-button" onClick={discard} disabled={disabled}>Delete recording</button>
         </div>
       </div>}
       <p role="status" className="field-note">{notice}</p>
-    </details>
+    </div>
   );
 }

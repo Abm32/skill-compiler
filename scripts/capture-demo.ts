@@ -31,25 +31,25 @@ async function capture() {
     const page = await context.newPage();
     const response = await page.goto(base);
     expect(response?.ok()).toBe(true);
-    await expect(page.getByRole("heading", { name: "Source transcript" })).toBeVisible();
-    await expect(page.getByTestId("node-tuck")).toBeVisible();
-    await shot(page, "TEACH  ·  A transcript can be accurate but still omit the essential cue.\nA synthetic Malayalam paper-folding example, linked to a structured procedure map.");
+    await expect(page.getByRole("heading", { name: "The steps" })).toBeVisible();
+    await expect(page.getByTestId("step-tuck")).toBeVisible();
+    await shot(page, "TEACH  ·  A teacher's words can be right and still leave out what to look for.\nA made-up Malayalam paper-folding lesson, shown as plain numbered steps.");
     await page.locator(".workspace-grid").evaluate(element => element.scrollIntoView({ block: "start" }));
     await page.screenshot({ path: output + "/desktop-map.png", animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.locator(".map-panel").evaluate(element => element.scrollIntoView({ block: "start" }));
+    await page.locator(".steps-panel").evaluate(element => element.scrollIntoView({ block: "start" }));
     await page.screenshot({ path: output + "/mobile-map.png", animations: "disabled" });
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    await page.getByRole("button", { name: /02 Debug/ }).click();
+    await page.getByRole("button", { name: /2 Check/ }).click();
     await expect(page.getByTestId("issue-count")).toHaveText("1");
     await expect(page.getByTestId("publish")).toBeDisabled();
-    await shot(page, "DEBUG  ·  The deterministic validator blocks the missing observable cue.\nThe original Malayalam phrase and English instruction remain visible.", ".workspace-grid");
+    await shot(page, "CHECK  ·  Step 3 does not say what the learner should look for.\nThe teacher's Malayalam words and the English step stay side by side.", ".workspace-grid");
 
     await page.getByTestId("use-example").click();
     await expect(page.getByTestId("learner-cue")).toHaveValue("Tuck the top point under the open edge of the lower flap.");
-    await shot(page, "REPAIR  ·  The teacher supplies the precise cue in both languages.\nThis is an example clarification, not a recorded teacher interview.", ".workspace-grid");
+    await shot(page, "FIX  ·  The teacher says what to look for, in both languages.\nThis is an example answer, not a recorded teacher interview.", ".workspace-grid");
     await page.getByTestId("save-cue").click();
     await expect(page.getByTestId("issue-count")).toHaveText("0");
     await expect(page.getByTestId("publish")).toBeDisabled();
@@ -57,20 +57,20 @@ async function capture() {
     await expect(page.getByTestId("publish")).toBeDisabled();
     await page.getByTestId("review-translation").click();
     await expect(page.getByTestId("publish")).toBeEnabled();
-    await shot(page, "REVIEW  ·  The same revision needs source and translation review.\nOnly then is Publish enabled. Approvals are local attestations.", ".workspace-grid");
+    await shot(page, "YES, TWICE  ·  The teacher says yes to their own words, then to the learner's words.\nOnly then can the lesson be finished. Each yes is the teacher's own word.", ".review-actions");
     await page.getByTestId("publish").click();
 
-    await page.getByRole("button", { name: "Open v1 in Learn" }).click();
-    await expect(page.getByText("Release v1 · English")).toBeVisible();
+    await page.getByRole("button", { name: "Open the lesson" }).click();
+    await expect(page.getByText("Version 1 · English")).toBeVisible();
     await page.getByRole("button", { name: "Next step" }).click();
     await page.getByRole("button", { name: "Next step" }).click();
-    await expect(page.getByRole("heading", { name: "Tuck", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Step 3 of 6" })).toBeVisible();
     await page.getByTestId("stuck-note").fill("Which opening should I use?");
-    await shot(page, "LEARN  ·  English instructions with a concrete cue, not a free-form chatbot.\nA scripted learner question is attached to this exact step in release v1.", ".learn-controls");
+    await shot(page, "LEARN  ·  One step at a time, with what to look for. Not a free-form chatbot.\nA scripted learner question is attached to this exact step of version 1.", ".learning-card");
     await page.getByRole("button", { name: "Send to teacher" }).click();
-    await page.getByRole("button", { name: "Inspect this step in Debug" }).click();
+    await page.getByRole("button", { name: "I am the teacher: fix this step" }).click();
     await expect(page.getByText("Which opening should I use?")).toBeVisible();
-    await shot(page, "FEEDBACK  ·  Debug receives the question against v1 / Tuck.\nThe old release is preserved; the teacher can repair the draft.", "[aria-labelledby=reports-heading]");
+    await shot(page, "QUESTION  ·  The teacher sees the question on step 3 of version 1.\nVersion 1 is kept; the teacher can make the step clearer.", "[aria-labelledby=reports-heading]");
 
     const secondCue = "Lift the open edge of the lower flap slightly, then tuck the top point underneath.";
     await page.getByTestId("source-cue").fill("താഴത്തെ മടക്കിന്റെ തുറന്ന അരിക് അല്പം ഉയർത്തുക. മേൽമൂല അതിനടിയിൽ തിരുകുക.");
@@ -80,16 +80,16 @@ async function capture() {
     await page.getByTestId("review-source").click();
     await page.getByTestId("review-translation").click();
     await page.getByTestId("publish").click();
-    await expect(page.getByRole("heading", { name: "v1 → v2" })).toBeVisible();
-    await expect(page.getByText("Changed: tuck", { exact: false })).toBeVisible();
-    await shot(page, "VERSION  ·  The release history identifies only the changed step.\nThe original question is retained; v1 remains available.", ".version-diff");
+    await expect(page.getByRole("heading", { name: "Version 1 to version 2" })).toBeVisible();
+    await expect(page.getByText("Changed: Step 3", { exact: false })).toBeVisible();
+    await shot(page, "VERSION  ·  The history names only the step that changed.\nThe learner's question is kept; version 1 stays available.", ".version-diff");
 
-    await page.getByRole("button", { name: "Open v2 in Learn" }).click();
+    await page.getByRole("button", { name: "Open the lesson" }).click();
     await page.getByRole("button", { name: "Next step" }).click();
     await page.getByRole("button", { name: "Next step" }).click();
-    await expect(page.getByText("Release v2 · English")).toBeVisible();
+    await expect(page.getByText("Version 2 · English")).toBeVisible();
     await expect(page.getByText(secondCue, { exact: true })).toBeVisible();
-    await shot(page, "TRANSFER  ·  v2 presents the repaired explanation to the next learner.\nSoftware behavior verified; a real physical learner trial is still needed.", ".learn-controls");
+    await shot(page, "TRANSFER  ·  Version 2 gives the next learner the clearer step.\nSoftware behaviour checked; a real learner trial is still needed.", ".learning-card");
 
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -97,7 +97,7 @@ async function capture() {
     await page.screenshot({ path: output + "/mobile-learn.png", animations: "disabled" });
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    await page.getByRole("button", { name: /01 Teach/ }).click();
+    await page.getByRole("button", { name: /1 Teach/ }).click();
     await shot(page, "SARVAM  ·  Saaras transcribes, 105B proposes, Translate localizes, Bulbul speaks.\nAll four passed separate live synthetic smoke checks. This walkthrough is offline.");
     await context.close();
   } finally {

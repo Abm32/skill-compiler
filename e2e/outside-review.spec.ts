@@ -41,10 +41,11 @@ async function gate(page:Page){
 
 test("a pasted outside review is checked against the draft's own words, and only for the draft it was asked about",async({page})=>{
   await page.goto("/");
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
+  await page.getByText("More tools").click();
   await expect(page.getByTestId("issue-count")).toHaveText("1");
   // Release checks stay folded while a finding blocks review; open them so the gate can be read throughout.
-  await page.getByRole("heading",{name:"Release checks"}).click();
+  await page.getByRole("heading",{name:"Check both languages"}).click();
   const network=watchNetwork(page);
   const before=await gate(page);
   expect(before).toEqual({issues:"1",done:0,ticks:0,source:true,translation:true,publish:true});
@@ -156,7 +157,8 @@ test("a pasted outside review is checked against the draft's own words, and only
 test("without a clipboard the request can be copied by hand, and an unusable reply is named plainly",async({page})=>{
   await page.addInitScript(()=>{navigator.clipboard.writeText=()=>Promise.reject(new DOMException("denied","NotAllowedError"));});
   await page.goto("/");
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
+  await page.getByText("More tools").click();
   const network=watchNetwork(page);
   await page.getByRole("button",{name:"Copy review request"}).click();
   await expect(status(page)).toHaveText("The clipboard was not available. Select the request below and copy it by hand.");
@@ -187,7 +189,8 @@ test("without a clipboard the request can be copied by hand, and an unusable rep
 
 test("a reply that fills the box is refused as cut short, and prose with its own braces is refused, with nothing shown",async({page})=>{
   await page.goto("./");
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
+  await page.getByText("More tools").click();
   const seen=watchNetwork(page), before=await gate(page);
   await page.getByRole("button",{name:"Copy review request"}).click();
   const id=requestIdOf(await page.getByTestId("review-request").inputValue());

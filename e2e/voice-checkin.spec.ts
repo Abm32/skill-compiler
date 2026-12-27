@@ -17,16 +17,16 @@ const addressHost="voice-mock.invalid";
 /** Repair, review and release the synthetic lesson, then open its second step in Learn. */
 async function openLearn(page:Page,url:string){
   await page.goto(url);
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
   await page.getByTestId("use-example").click();
   await page.getByTestId("save-cue").click();
   await page.getByTestId("review-source").click();
   await page.getByTestId("review-translation").click();
   await page.getByTestId("publish").click();
-  await page.getByRole("button",{name:"Open v1 in Learn"}).click();
-  await expect(page.getByText("Release v1 · English")).toBeVisible();
+  await page.getByRole("button",{name:"Open the lesson"}).click();
+  await expect(page.getByText("Version 1 · English")).toBeVisible();
   await page.getByRole("button",{name:"Next step"}).click();
-  await expect(page.getByRole("heading",{name:"Fold",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Step 2 of 6"})).toBeVisible();
 }
 /** Requests for a session address, and whether any script the page loaded is the voice SDK. */
 function watch(page:Page){
@@ -119,29 +119,31 @@ function tone(){
   return pcm.toString("base64");
 }
 
-test("on the static demo the voice check-in is a quiet line and the voice SDK is never loaded",async({page})=>{
+test("on the static demo the voice check-in is not shown and the voice SDK is never loaded",async({page})=>{
   const seen=watch(page);
   await openLearn(page,"/");
-  await expect(page.getByText("Voice check-in runs only on the private local operator")).toBeVisible();
+  await expect(page.locator(".talk-off")).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Talk it through"})).toHaveCount(0);
   await expect(page.getByLabel(consentText)).toHaveCount(0);
   // The typed path is untouched.
   await page.getByTestId("stuck-note").fill("Which corner first?");
   await page.getByRole("button",{name:"Send to teacher"}).click();
-  await expect(page.getByText("Question saved against release v1.",{exact:true})).toBeVisible();
+  await expect(page.getByText("Question sent. The teacher sees it on this step of version 1.",{exact:true})).toBeVisible();
   expect(seen.addresses).toEqual([]);
   expect(await seen.sdkLoaded()).toBe(false);
 });
 
-for(const [reported,line] of [["refused","Voice check-in is not available on this shared demo"],["not_configured","Private operator has no voice agent configured"]] as const){
-  test("an operator that reports the voice check-in as "+reported+" shows why and offers no control",async({page})=>{
+// A learner on the shared site is told nothing about a feature that is not there; someone running the private studio is told why.
+for(const [reported,line] of [["refused",""],["not_configured","The private studio has no voice agent set up"]] as const){
+  test("an operator that reports the voice check-in as "+reported+" offers no control",async({page})=>{
     const seen=watch(page);
     await page.route("**/api/operator/status",async route=>{
       const response=await route.fetch();
       await route.fulfill({response,json:{...await response.json(),voiceCheckin:reported}});
     });
     await openLearn(page,local);
-    await expect(page.locator(".talk-off")).toHaveText("Talk it through "+line);
+    if(line)await expect(page.locator(".talk-off")).toHaveText("Talk it through "+line);
+    else await expect(page.locator(".talk-off")).toHaveCount(0);
     await expect(page.getByRole("button",{name:"Talk it through"})).toHaveCount(0);
     await expect(page.getByTestId("stuck-note")).toBeEditable();
     expect(seen.addresses).toEqual([]);
@@ -185,7 +187,7 @@ test("a refused session address shows the operator's reason and leaves the typed
   expectNothingPrivate(lines);
   await page.getByTestId("stuck-note").fill("Which corner first?");
   await page.getByRole("button",{name:"Send to teacher"}).click();
-  await expect(page.getByText("Question saved against release v1.",{exact:true})).toBeVisible();
+  await expect(page.getByText("Question sent. The teacher sees it on this step of version 1.",{exact:true})).toBeVisible();
 });
 
 test("a refused microphone asks for no session address",async({page})=>{
@@ -253,13 +255,13 @@ test("a voice check-in runs live, offers only the learner's words, and sends not
   await expect(note).toBeFocused();
   await expect(words).toHaveCount(0);
   // Still nothing sent: the report exists only after the learner presses the existing button.
-  await expect(page.getByText("Question saved against release v1.",{exact:true})).toHaveCount(0);
+  await expect(page.getByText("Question sent. The teacher sees it on this step of version 1.",{exact:true})).toHaveCount(0);
   await page.getByRole("button",{name:"Send to teacher"}).click();
-  await expect(page.getByText("Question saved against release v1.",{exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Inspect this step in Debug"}).click();
+  await expect(page.getByText("Question sent. The teacher sees it on this step of version 1.",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"I am the teacher: fix this step"}).click();
   const report=page.locator(".reports li");
   await expect(report).toHaveCount(1);
-  await expect(report).toContainText("v1 · Fold");
+  await expect(report).toContainText("Version 1 · Step 2");
   await expect(report).toContainText("I cannot tell which flap goes under the other.");
   await expect(report).not.toContainText("Thank you");
   expect(seen.addresses).toHaveLength(1);
@@ -326,15 +328,15 @@ test("clearing the project ends a live check-in and releases the microphone",asy
   says(socket,"user",learnerWords);
   await expect(page.getByRole("list",{name:"Check-in transcript"}).getByRole("listitem")).toHaveCount(1);
   await page.getByRole("button",{name:"Menu"}).click();
-  await page.getByRole("button",{name:"Clear project"}).click();
-  await page.getByRole("button",{name:"Confirm reset"}).click();
+  await page.getByRole("button",{name:"Start over"}).click();
+  await page.getByRole("button",{name:"Yes, start over"}).click();
   await session.closed;
   await expectMicrophoneReleased(page);
   await expect(page.getByRole("button",{name:"End check-in"})).toHaveCount(0);
   await expect(page.locator(".agent-state").first()).not.toContainText("Listening");
   // Nothing of the session survives the reset: no release, no report, no words waiting.
-  await page.getByRole("button",{name:/03 Learn/}).click();
-  await expect(page.getByRole("heading",{name:"No reviewed release yet"})).toBeVisible();
+  await page.getByRole("button",{name:/3 Learn/}).click();
+  await expect(page.getByRole("heading",{name:"No lesson is ready yet"})).toBeVisible();
   await expect(page.getByTestId("voice-words")).toHaveCount(0);
 });
 
@@ -342,21 +344,21 @@ test("switching release and leaving Learn each end a live check-in",async({page}
   await trackMicrophone(page);
   await openLearn(page,local);
   // Publish a second release, so there is another one to switch to.
-  await page.getByRole("button",{name:"Inspect this step in Debug"}).click();
+  await page.getByRole("button",{name:"I am the teacher: fix this step"}).click();
   await page.getByTestId("learner-cue").fill("The lower flap lies flat over both side folds.");
   await page.getByTestId("save-cue").click();
   await page.getByTestId("review-source").click();
   await page.getByTestId("review-translation").click();
   await page.getByTestId("publish").click();
-  await page.getByRole("button",{name:"Open v2 in Learn"}).click();
-  await expect(page.getByText("Release v2 · English")).toBeVisible();
+  await page.getByRole("button",{name:"Open the lesson"}).click();
+  await expect(page.getByText("Version 2 · English")).toBeVisible();
   const session=await playSession(page);
   await consentAndStart(page);
   await session.socket;
   await expect(page.locator(".talk-state")).toHaveText("Listening");
   await page.locator(".learn-controls select").selectOption("1");
   await session.closed;
-  await expect(page.getByText("Release v1 · English")).toBeVisible();
+  await expect(page.getByText("Version 1 · English")).toBeVisible();
   await expectMicrophoneReleased(page);
   await expectIdle(page);
   // A second session on the older release, ended by leaving Learn.
@@ -364,7 +366,7 @@ test("switching release and leaving Learn each end a live check-in",async({page}
   await consentAndStart(page);
   await second.socket;
   await expect(page.locator(".talk-state")).toHaveText("Listening");
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
   await second.closed;
   await expectMicrophoneReleased(page);
   await expect(page.getByRole("button",{name:"End check-in"})).toHaveCount(0);
@@ -381,7 +383,7 @@ test("leaving the step ends a live check-in, and discarding keeps nothing",async
   await page.getByRole("button",{name:"Next step"}).click();
   await session.closed;
   await expectMicrophoneReleased(page);
-  await expect(page.getByRole("heading",{name:"Tuck",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Step 3 of 6"})).toBeVisible();
   await expect(page.getByRole("button",{name:"End check-in"})).toHaveCount(0);
   await expect(page.locator(".rail .agent-state")).toContainText("Ready");
   await expect(page.getByRole("button",{name:"Talk it through"})).toBeVisible();
