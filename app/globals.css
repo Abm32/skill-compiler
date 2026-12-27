@@ -382,6 +382,14 @@ audio { width: 100%; max-width: 100%; height: 44px; margin-top: 12px; }
 .comparison-columns > div { min-width: 0; overflow-wrap: anywhere; }
 .recorder { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
 .composer.live .recorder { border-top: 0; }
+/* The opening screen of a studio that can make lessons: the teacher's own lesson takes the room, the sample is an offer below it. */
+.composer.hero { gap: 6px; padding: 28px; border-radius: 28px; }
+.composer.hero h2 { font: 400 clamp(1.5rem, 2.2vw, 1.9rem) / 1.15 var(--serif); letter-spacing: -.01em; }
+.composer.hero textarea { min-height: 11em; }
+.composer.hero .btn.primary { min-height: 52px; padding: 0 26px; font-size: 1rem; }
+.sample-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding: 20px; }
+.pitch:not(:has(+ .lesson-bar)) ~ .workspace-grid { margin-top: 26px; }
+.sample-offer p { margin-top: 4px; color: var(--sub); font-size: .9rem; }
 .recorder > p { font-size: .86rem; color: var(--sub); margin: 4px 0 12px; }
 .recorder [role="status"]:empty { display: none; }
 .clip { margin-top: 12px; }
@@ -729,7 +737,8 @@ footer p { max-width: 760px; }
   /* The rail dissolves into the page so an offline composer can sit below the lesson map. */
   .rail, .rail-slot { display: contents; }
   .surface { order: 2; }
-  .rail-slot > .composer:not(.live) { order: 3; }
+  .rail-slot > :is(.composer:not(.live), .sample-offer) { order: 3; }
+  .composer.hero { padding: 20px; border-radius: 24px; }
   .rail .agent-head { justify-items: center; gap: 8px; text-align: center; }
   .rail .agent-head .orb { --d: 232px; margin: -28px 0 -26px; }
   .rail .agent-state { justify-content: center; }

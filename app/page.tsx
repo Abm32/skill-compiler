@@ -6,12 +6,14 @@ import Debug from "./components/Debug";
 import Learn from "./components/Learn";
 import { Agent, AgentStage, Orb, type Voice } from "./components/Agent";
 import { Header, Toast } from "./components/Shell";
-import { Arrow, Icon, downloadText, languageName, morph, stepLabel, type Mode } from "./components/common";
+import { Arrow, Icon, downloadText, includesSampleSource, languageName, morph, stepLabel, type Mode } from "./components/common";
+import { useLocalOperator } from "./components/local-client";
 import { diffGraphs, validateGraph } from "../src/graph";
 import { htmlLanguageTag, isStudioLanguage, studioLanguages, type StudioLanguage } from "../src/languages";
 import {createProject,editCue,editTranslation,exportDraft,exportRelease,importDraft,publish,reportStuck,restoreProject,reviewDraft,type Project} from "../src/project";
 
 const key="skill-compiler:studio:v1";
+const sampleKey=key+":sample";
 // The middle stage is "Check" to the people using it; "Debug" stays only as its name in the code.
 const stages:{stage:Mode;label:string;detail:string}[]=[
   {stage:"Teach",label:"Teach",detail:"Say how you do it"},
@@ -48,6 +50,14 @@ export default function Home() {
     return ()=>watch.disconnect();
   },[]);
   const [confirmReset,setConfirmReset]=useState(false);
+  // A studio that can make lessons opens on the teacher's own lesson. The sample is shown once they ask for it.
+  const operator=useLocalOperator();
+  const [sampleChosen,setSampleChosen]=useState(false);
+  function chooseSample(yes:boolean){
+    setSampleChosen(yes);
+    try{if(yes)localStorage.setItem(sampleKey,"1");else localStorage.removeItem(sampleKey);}catch{/* The choice then lasts for this visit only. */}
+  }
+  const start=!sampleChosen&&includesSampleSource(project.draft)&&(operator.status.configured||(process.env.SKILL_COMPILER_LIVE==="1"&&!operator.checked));
   const [practiceLanguage,setPracticeLanguage]=useState<StudioLanguage>("en-IN");
   const [confirmPractice,setConfirmPractice]=useState(false);
   // A replacement or stage exit invalidates work started for the previous studio.
@@ -55,6 +65,7 @@ export default function Home() {
   const [studioEpoch,setStudioEpoch]=useState(0);
   useEffect(()=>{
     try {
+      setSampleChosen(localStorage.getItem(sampleKey)==="1");
       const saved=localStorage.getItem(key);
       if(saved) {
         const p=restoreProject(saved);
@@ -83,6 +94,8 @@ export default function Home() {
   function invalidateStudio(){setStudioEpoch(++epoch.current);}
   function navigate(stage:Mode){
     if(stage===mode)return;
+    // Going on to check or follow the lesson on screen is a choice to use it.
+    if(!sampleChosen)chooseSample(true);
     // The epoch moves at once, so a response still in flight is refused; the stage being left is only torn down inside the transition, not redrawn first.
     const next=++epoch.current;
     // An acknowledgement belongs to the stage where the change was made; it does not follow the agent into the next one.
@@ -93,8 +106,8 @@ export default function Home() {
     const card=stage==="Learn"&&matchMedia("(max-width: 899px)").matches?document.querySelector(".learning-card"):null;
     if(card)card.scrollIntoView({block:"start"});else window.scrollTo(0,0);
   }
-  function replaceStudio(p:Project,selectedId:string,message:string){
-    invalidateStudio();setProject(p);setVersion(0);setSelected(selectedId);setMode("Teach");note(message);setConfirmReset(false);setConfirmPractice(false);
+  function replaceStudio(p:Project,selectedId:string,message:string,chosen=true){
+    chooseSample(chosen);invalidateStudio();setProject(p);setVersion(0);setSelected(selectedId);setMode("Teach");note(message);setConfirmReset(false);setConfirmPractice(false);
     window.scrollTo(0,0);
   }
   function openDebug(id?:string){if(id)setSelected(id);navigate("Debug");}
@@ -133,7 +146,7 @@ export default function Home() {
         <div className="menu-group">
           <p className="menu-label">This lesson</p>
           <button type="button" className="menu-item" aria-expanded={confirmReset} onClick={()=>{setConfirmReset(!confirmReset);setConfirmPractice(false);}}><Icon name="reset"/>Start over</button>
-          {confirmReset&&<div className="confirm" role="alert"><p>Throw away this lesson, its finished versions and anything typed or recorded, and bring back the sample? </p><div className="button-row"><button type="button" className="btn danger" onClick={()=>{replaceStudio(createProject(),"tuck","Started over. The sample lesson is back.");close();}}>Yes, start over</button><button type="button" className="btn secondary" onClick={()=>setConfirmReset(false)}>Cancel</button></div></div>}
+          {confirmReset&&<div className="confirm" role="alert"><p>Throw away this lesson, its finished versions and anything typed or recorded, and bring back the sample? </p><div className="button-row"><button type="button" className="btn danger" onClick={()=>{replaceStudio(createProject(),"tuck","Started over.",false);close();}}>Yes, start over</button><button type="button" className="btn secondary" onClick={()=>setConfirmReset(false)}>Cancel</button></div></div>}
         </div>
         <div className="menu-group practice-switcher">
           <label className="menu-label" htmlFor="practice-language">Sample lesson for a learner who reads</label>
@@ -156,7 +169,7 @@ export default function Home() {
           <a href="https://github.com/Abm32/skill-compiler" className="menu-item"><Icon name="link"/>GitHub<Arrow/></a>
         </div>
       </>}/>
-    {/* The first screen says who this is for and what to press. The agent's gold button stays the one primary action. */}
+    {/* The first screen says who this is for and what to press. There is one gold button: make my lesson, or fix the lesson on screen. */}
     {mode==="Teach"&&<section className="pitch" aria-label="What Skill Compiler does">
       <div>
         <p className="eyebrow">For anyone who teaches a hands-on skill</p>
@@ -164,12 +177,13 @@ export default function Home() {
         <p className="pitch-sub">Say how you do it, in your own language. You get a step-by-step lesson in the learner’s language, and you check every step before a learner sees it.</p>
       </div>
       <div className="pitch-try">
-        <p className="eyebrow" id="pitch-try">Try the sample in a minute</p>
-        <ol aria-labelledby="pitch-try"><li>Fix the one step that is flagged</li><li>Say yes to both languages, then finish</li><li>Follow the lesson like a learner</li></ol>
+        <p className="eyebrow" id="pitch-try">{start?"How it works":"Try the sample in a minute"}</p>
+        {start?<ol aria-labelledby="pitch-try"><li>Say how you do it, in your own language</li><li>Check each step and say yes</li><li>A learner follows the lesson</li></ol>
+          :<ol aria-labelledby="pitch-try"><li>Fix the one step that is flagged</li><li>Say yes to both languages, then finish</li><li>Follow the lesson like a learner</li></ol>}
         <a className="text-button" href="./walkthrough.mp4" target="_blank" rel="noreferrer">Watch the walkthrough (72 s, no sound) <Arrow/></a>
       </div>
     </section>}
-    <section className="lesson-bar compact" aria-label="Current lesson">
+    {!(start&&mode==="Teach")&&<section className="lesson-bar compact" aria-label="Current lesson">
       <div className="lesson-identity">
         <p className="lesson-breadcrumb"><span>Lesson</span><span className="language-pair">{languageName(project.draft.sourceLanguage)} <Arrow/> {languageName(project.draft.targetLanguage)}</span></p>
         <h1 lang={htmlLanguageTag(project.draft.targetLanguage)}>{project.draft.title||"Lesson without a name"}</h1>
@@ -178,12 +192,12 @@ export default function Home() {
         <span className={issues.length?"status-pill needs-check":"status-pill clear-check"}><i/>{issues.length ? `${issues.length} ${issues.length===1?"thing":"things"} to fix` : "Nothing to fix"}</span>
         <span className="status-pill">{latest ? `Version ${latest.version} ready` : "Not finished yet"}</span>
       </div>
-    </section>
+    </section>}
     {docked&&<div className="agent-dock" aria-hidden="true" data-state={voice.state??"idle"}><Orb size="mini" state={voice.state} ack={ack}/><p>{voice.line}</p></div>}
     <AgentStage.Provider value={stage}>
     <div className={`workspace-grid ${mode.toLowerCase()}-grid`}>
       <aside className="rail" aria-label="Your guide"><Agent {...voice} orbRef={orb} ack={ack}/><div className="rail-slot" ref={setSlot}/></aside>
-      {mode==="Teach"&&<Teach key={studioEpoch} graph={project.draft} issues={issues} onDebug={openDebug} onDraft={acceptOperatorDraft}/>}
+      {mode==="Teach"&&<Teach key={studioEpoch} graph={project.draft} issues={issues} onDebug={openDebug} onDraft={acceptOperatorDraft} start={start} onSample={()=>chooseSample(true)} operator={operator}/>}
       {mode==="Debug"&&<Debug project={project} selected={node} issues={issues} onSelect={setSelected} onSaveCue={(id,s,t)=>{
         // After an answer is saved, the next step that still needs one comes up by itself.
         let next:string|undefined;

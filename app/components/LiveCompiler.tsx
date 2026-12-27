@@ -2,13 +2,14 @@ import { useContext, useEffect, useRef, useState } from "react";
 import Recorder from "./Recorder";
 import { AgentStage, Rail, Say, type OrbState } from "./Agent";
 import { Arrow, Icon } from "./common";
-import {localRequest,toPcmWavBase64,useLocalOperator} from "./local-client";
+import {localRequest,toPcmWavBase64,type LocalStatus} from "./local-client";
 
 import {studioLanguages} from "../../src/languages";
-type Props={onDraft:(payload:unknown)=>boolean;sample:boolean;line:string;debugLabel:string;onDebug:()=>void};
+export type Operator={status:LocalStatus;refresh:()=>Promise<void>};
+/** `start` is the opening screen of a studio that can make lessons: the teacher's own lesson takes the room. */
+type Props={onDraft:(payload:unknown)=>boolean;start:boolean;operator:Operator;line:string;debugLabel:string;onDebug:()=>void};
 /** The Teach agent: says what it found, listens or reads, and brings back a draft lesson for the teacher to check. */
-export default function LiveCompiler({onDraft,sample,line,debugLabel,onDebug}:Props){
-  const {status,refresh}=useLocalOperator();
+export default function LiveCompiler({onDraft,start,operator:{status,refresh},line,debugLabel,onDebug}:Props){
   const compilesLeft=status.compiles??status.remaining;
   const [source,setSource]=useState("ml-IN"),[target,setTarget]=useState("en-IN");
   const [input,setInput]=useState<"text"|"audio">("text");
@@ -48,18 +49,16 @@ export default function LiveCompiler({onDraft,sample,line,debugLabel,onDebug}:Pr
   }
   // The orb mirrors what is really happening: the microphone, a request in flight, or a failure.
   const state:OrbState=recording?"listening":busy?"thinking":failed?"error":"idle";
-  const asking=status.configured&&sample;
   const said=recording?"I’m listening. Take your time."
     :busy?"Give me a moment. I am turning your words into steps."
     :failed?"That did not go through. Your lesson is unchanged."
-    :asking?"Tell me how you do it, in your own language.":line;
-  const debug=<button type="button" className={asking?"btn secondary":"btn primary"} onClick={onDebug}>{debugLabel} <Arrow/></button>;
+    :start?"Tell me how you do it, in your own language.":line;
+  const debug=<button type="button" className="btn primary" onClick={onDebug}>{debugLabel} <Arrow/></button>;
   const languages=studioLanguages.map(({code,name,native})=><option key={code} value={code}>{name}{native!==name?" · "+native:""}</option>);
-  return <><Say state={state} line={said} pipeline={busy?(input==="audio"?["listen","steps","translate"]:["steps","translate"]):undefined}/><Rail>
-    {!asking&&debug}
-    <section className={status.configured?"composer live":"composer"} aria-labelledby="compiler-heading">
-      <header className="composer-head"><div><p className="eyebrow">Your own lesson</p><h2 id="compiler-heading">Make a lesson from your words</h2></div>{!status.configured&&<span className="lang-chip">Sample only</span>}</header>
-      {!status.configured?<>
+  // While a live studio's first answer is on its way the form is already shown; nothing can be sent until it arrives.
+  const form=<section className={start?"composer live hero":status.configured?"composer live":"composer"} aria-labelledby="compiler-heading">
+      <header className="composer-head"><div><p className="eyebrow">Your own lesson</p><h2 id="compiler-heading">Make a lesson from your words</h2></div>{!status.configured&&!start&&<span className="lang-chip">Sample only</span>}</header>
+      {!status.configured&&!start?<>
         <p className="field-note">{status.hosted?"Making new lessons is switched off here right now. You can still try the sample lesson."
           :status.available?"Restart the local studio with SARVAM_API_KEY set in your terminal."
           :"This copy has only the sample lesson. To make a lesson from your own words, open the online version."}</p>
@@ -72,14 +71,14 @@ export default function LiveCompiler({onDraft,sample,line,debugLabel,onDebug}:Pr
           :<div><Recorder disabled={busy} onClip={value=>{setClip(value);setConsent(false);}} onRecording={setRecording} onLevel={level=>orb?.current?.style.setProperty("--level",level.toFixed(2))}/>
             <label className="field">Or pick a sound file{clip?" (one is ready)":""}<input disabled={busy} type="file" accept="audio/*" onChange={e=>{setClip(e.target.files?.[0]??null);setConsent(false);}}/></label></div>}
         <label className="consent"><input disabled={busy} type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I allow these words or this recording to be sent to Sarvam, an online service, to make this lesson.</label>
-        <div className="button-row"><button type="button" className={asking?"btn primary":"btn secondary"} data-testid="compile-live" disabled={busy||!consent||compilesLeft<1||(input==="text"?!transcript.trim():!clip)} onClick={()=>void compile()}>{busy?"Making your lesson…":"Make my lesson"}</button>
+        <div className="button-row"><button type="button" className={start?"btn primary":"btn secondary"} data-testid="compile-live" disabled={busy||!status.configured||!consent||compilesLeft<1||(input==="text"?!transcript.trim():!clip)} onClick={()=>void compile()}>{busy?"Making your lesson…":"Make my lesson"}</button>
         {busy&&<button type="button" className="btn secondary" onClick={cancel}>Stop</button>}</div>
         <p className="field-note" role="status">{notice}</p>
-        <p className="field-note">{status.hosted?(compilesLeft<1?"Today’s free lessons are used up. Please try again tomorrow."
+        {status.configured&&<p className="field-note">{status.hosted?(compilesLeft<1?"Today’s free lessons are used up. Please try again tomorrow."
           :"This free demo can make only a few lessons a day. Use made-up or everyday material, nothing private.")
-          :`You can make ${status.remaining} more ${status.remaining===1?"request":"requests"} in this session.`} Only what you allow is sent to Sarvam{status.hosted?", through this site":""}. What comes back is a draft until you have checked it.</p>
+          :`You can make ${status.remaining} more ${status.remaining===1?"request":"requests"} in this session.`} Only what you allow is sent to Sarvam{status.hosted?", through this site":""}. What comes back is a draft until you have checked it.</p>}
       </>}
-    </section>
-    {asking&&debug}
-  </Rail></>;
+    </section>;
+  return <><Say state={state} line={said} pipeline={busy?(input==="audio"?["listen","steps","translate"]:["steps","translate"]):undefined}/>
+    {start?form:<Rail>{debug}{form}</Rail>}</>;
 }
