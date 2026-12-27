@@ -1,6 +1,9 @@
 # Workspace agent labs — setup and acceptance
 
-The main studio is Teach → Debug → Learn. The optional labs are separate experiments. A configuration or mock is not evidence of actual provider usage.
+The main studio is Teach → Check → Learn. The optional labs are separate experiments. A configuration or mock is not evidence of actual provider usage.
+
+> Screen names changed on 27 December 2026. The stage these notes call **Debug** is labelled **Check**, a release is a **version**, a cue is **what to look for**, and the outside reviewer sits under **More tools**. Dated test notes below keep the names used when they were written.
+
 
 ## Voice Agents: practice check-in
 

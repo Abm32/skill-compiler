@@ -2,6 +2,9 @@
 
 What each lab does, how the voice check-in is wired, and what was actually run against Sarvam. The short version is in the [README](../README.md).
 
+> Screen names changed on 27 December 2026. The stage these notes call **Debug** is labelled **Check**, a release is a **version**, a cue is **what to look for**, and the outside reviewer sits under **More tools**. Dated test notes below keep the names used when they were written.
+
+
 ## Optional Skill Labs
 Open **Skill Labs** from the lesson studio. The five local operator experiments are independent from the main three lesson stages. Token Factory's open-weight GLM asks source-linked rehearsal questions; Prism suggests a report inbox route; Document AI extracts reviewable candidates from one synthetic cue-card photo; Dictate returns raw and cleaned question text separately; Content Studio starts one single-narrator, no-cloning dubbing job for a short original synthetic spoken clip and checks complete exports on demand. No lab automatically changes a graph, closes a report, approves a release, or publishes a file. The public offline preview makes none of these cloud calls. Normal CI validates request/response and UI behavior with mocks; **live verification: on 2026-12-25 the rehearsal, triage, Dictate and cue-card adapters each completed one real request with synthetic input; dubbing has not been run live**. Dubbing consumes more credits than the text labs; do not create a duplicate job on failure or delay.
 

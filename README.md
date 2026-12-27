@@ -6,21 +6,33 @@ A teacher explains a hands-on skill in their own language. Skill Compiler turns 
 
 **[Try it live](https://skill-compiler.vercel.app)** · [Watch the walkthrough (72 s, no sound)](public/walkthrough.mp4) · [Offline copy](https://abm32.github.io/skill-compiler/) · Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), Learn a New Skill track
 
-[![The first screen: a sample lesson compiled from Malayalam to English, with one step flagged](docs/media/first-screen.png)](https://skill-compiler.vercel.app)
+[![The first screen: a sample lesson as six numbered steps, Malayalam beside English, with one step flagged](docs/media/first-screen.png)](https://skill-compiler.vercel.app)
 
 ## Try it in 60 seconds
 
 No sign-up, no microphone and no key. The sample lesson is a teacher's Malayalam explanation of folding a paper parcel, compiled into English steps.
 
-1. Open **https://skill-compiler.vercel.app**. The agent says one step has nothing to look for.
-2. Press **Fix it in Debug**. Under *Teacher clarification*, press **Use example cue**, then **Save cue and anchor**. The finding clears.
-3. Press **Verify source**, then **Verify translation**, then **Publish v1**.
-4. Press **Open v1 in Learn** and move through the lesson with **Next step**.
-5. On any step, type a question under *Stuck here?* and press **Send to teacher**, then **Inspect this step in Debug**. The question is attached to that step of release v1.
+The screens use everyday words on purpose: there are three stages, **Teach**, **Check** and **Learn**, and no step asks the teacher to know a technical term.
 
-To see Sarvam work on your own words, go back to Teach and use **Compile your own explanation**: type a short explanation or record up to 30 seconds, tick the permission box and compile. In Learn, a reviewed step can be read aloud. The hosted site spends from a small capped budget, so these two may be refused when the day's budget is used up. The five steps above run in the browser and never are.
+1. Open **https://skill-compiler.vercel.app**. The lesson is a numbered list of steps, and one of them is flagged: it does not say what to look for.
+2. Press **Fix it** (on the hosted site it sits under the lesson maker; you can also tap the flagged step). Under *What should the learner look for?*, press **Fill in an example**, then **Save**.
+3. Read the steps side by side, then press **Yes, this is what I said**, **Yes, it means the same** and **Finish version 1**.
+4. Press **Open the lesson** and move through it with **Next step**.
+5. On any step, type a question under *Stuck here?* and press **Send to teacher**, then **I am the teacher: fix this step**. The question is attached to that step of version 1.
 
-The menu's **New synthetic practice** loads the same lesson for a learner in Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu or English.
+To see Sarvam work on your own words, go back to Teach and use **Make a lesson from your words**: type a short explanation or record up to 25 seconds, tick the permission box and press **Make my lesson**. In Learn, a finished step can be read aloud. The hosted site spends from a small capped budget, so these two may be refused when the day's budget is used up. The five steps above run in the browser and never are.
+
+The menu's **Sample lesson for a learner who reads** loads the same lesson for a learner in Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu or English. Files, Skill Labs and the outside reviewer are in the menu and under **More tools**, out of the teacher's way.
+
+## Why the screens are this plain
+
+The people this is for teach with their hands, not with software. Three findings shaped the screens:
+
+- **One thing at a time.** GOV.UK's design guidance says to start with one question per page, because it helps people understand what they are asked and focus on the answer ([question pages](https://design-system.service.gov.uk/patterns/question-pages/)). The agent says one thing to do, and there is one gold button.
+- **Plain words.** In a Nielsen Norman Group study, rewriting a site in simpler words raised task success for lower-literacy readers from 46% to 82% ([study](https://www.nngroup.com/articles/writing-for-lower-literacy-users/)). The screens say "what to look for", "your words" and "finish", and keep the code's own terms out of sight.
+- **Reading is not the only way in.** Google's research with new internet users asks designers to "get beyond language" ([article](https://design.google/library/connectivity-culture-and-credit)). A teacher can say the lesson instead of typing it, and a learner can hear a step. The interface text itself is still English only.
+
+None of this has been tried with a real teacher or learner yet; see Limits.
 
 ## What is different
 
@@ -61,7 +73,7 @@ A voice check-in through Sarvam Voice Agents on 26 December 2026, with one synth
 
 [The screen recording of that session](docs/media/voice-checkin-real-session.mp4) (42 seconds, no sound) was made before the fix and shows the repeated half at the end.
 
-A new lesson, also on 26 December: a seven-sentence Hindi explanation of threading a needle, invented for the test, went through Teach, Debug and Learn on the hosted site in a scripted browser, with no person taking part. Sarvam Translate changed the meaning of five of the seven steps (one hand-span became "one of the walls"), and Sarvam 105B twice returned a choice with only one way out, which left a draft that could not be published. The translations were caught at the review step and rewritten. Both faults led to changes: a draft's structure is now repaired when it comes back, and the steps are translated together in one request, which left two of the seven wrong on the same text. Later runs showed the model's structure differs from one compile to the next, and one draft left two of the teacher's sentences out; a repaired draft is now labelled, the unquoted words are listed, and the teacher must confirm both before review. The lesson was released, three novice-style questions were pinned to their steps, and the repair became v2. [The full account, with screens](docs/skill-labs.md#one-new-lesson-end-to-end-2026-12-26-hosted-site-no-people).
+A new lesson, also on 26 December: a seven-sentence Hindi explanation of threading a needle, invented for the test, went through Teach, Debug and Learn on the hosted site in a scripted browser, with no person taking part. (The stage then called Debug is now called Check.) Sarvam Translate changed the meaning of five of the seven steps (one hand-span became "one of the walls"), and Sarvam 105B twice returned a choice with only one way out, which left a draft that could not be published. The translations were caught at the review step and rewritten. Both faults led to changes: a draft's structure is now repaired when it comes back, and the steps are translated together in one request, which left two of the seven wrong on the same text. Later runs showed the model's structure differs from one compile to the next, and one draft left two of the teacher's sentences out; a repaired draft is now labelled, the unquoted words are listed, and the teacher must confirm both before review. The lesson was released, three novice-style questions were pinned to their steps, and the repair became v2. [The full account, with screens](docs/skill-labs.md#one-new-lesson-end-to-end-2026-12-26-hosted-site-no-people).
 
 Another example, from the Teacher QA agent inside Cowork: its first review quoted the English translations instead of the teacher's words. After the prompt required source quotes it quoted the Malayalam source, but that rerun no longer listed the deliberately empty cue. Single runs like these are why a reviewer's suggestions are treated as candidates and never as approval.
 
