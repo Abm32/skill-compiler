@@ -58,7 +58,7 @@ test("mobile viewport and local reset", async ({page})=>{
   await page.getByRole("button",{name:"Menu"}).click();
   await page.getByRole("button",{name:"Start over"}).click();
   await page.getByRole("button",{name:"Yes, start over"}).click();
-  await expect(page.getByRole("status")).toHaveText("Started over. The sample lesson is back.");
+  await expect(page.getByRole("status")).toHaveText("Started over.");
 });
 
 test("making a lesson needs permission and brings back a draft that is not yet checked",async({page})=>{
@@ -115,7 +115,27 @@ test("clearing the studio also discards unsubmitted transcript and consent",asyn
   await expect(input).toHaveValue("");
   await expect(consent).not.toBeChecked();
   await expect(page.getByTestId("compile-live")).toBeDisabled();
-  await expect(page.getByText("Started over. The sample lesson is back.",{exact:true})).toBeVisible();
+  await expect(page.getByText("Started over.",{exact:true})).toBeVisible();
+});
+
+test("a studio that can make lessons opens on the teacher's own lesson; the sample is a choice",async({page})=>{
+  await page.goto("http://127.0.0.1:4174/");
+  await expect(page.getByTestId("compile-live")).toBeVisible();
+  await expect(page.getByLabel("I speak")).toBeVisible();
+  await expect(page.getByLabel("The learner reads")).toBeVisible();
+  await expect(page.locator(".step-row")).toHaveCount(0);
+  await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toHaveCount(0);
+  await page.getByTestId("try-sample").click();
+  await expect(page.getByTestId("step-tuck")).toContainText("Needs your answer");
+  await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
+  // The choice is remembered on this device, and starting over undoes it.
+  await page.reload();
+  await expect(page.getByTestId("step-tuck")).toBeVisible();
+  await page.getByRole("button",{name:"Menu"}).click();
+  await page.getByRole("button",{name:"Start over"}).click();
+  await page.getByRole("button",{name:"Yes, start over"}).click();
+  await expect(page.getByTestId("try-sample")).toBeVisible();
+  await expect(page.locator(".step-row")).toHaveCount(0);
 });
 
 for(const exit of ["reset","navigate","cancel"] as const) test(`a pending compiler response cannot replace the studio after ${exit}`,async({page})=>{
@@ -158,11 +178,16 @@ for(const exit of ["reset","navigate","cancel"] as const) test(`a pending compil
     }
     releaseResponse();
     await finished;
-    await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
+    // Still the sample: on Check its name is shown; on the opening screen it stays an offer.
+    if(exit==="navigate")await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
+    else await expect(page.getByTestId("try-sample")).toBeVisible();
     await expect(page.getByRole("heading",{name:"Compiled test lesson"})).toHaveCount(0);
-    await expect(page.getByRole("heading",{name:exit==="navigate"?/^Step \d of 6$/:"The steps"})).toBeVisible();
+    if(exit==="navigate")await expect(page.getByRole("heading",{name:/^Step \d of 6$/})).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
+    // After a reload nothing has arrived either: Check still shows the sample, the opening screen still offers it.
+    if(exit==="navigate")await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
+    else await expect(page.getByTestId("try-sample")).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Compiled test lesson"})).toHaveCount(0);
   } finally {releaseResponse();}
 });
 
