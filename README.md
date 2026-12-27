@@ -6,7 +6,7 @@ A teacher explains a hands-on skill in their own language. Skill Compiler turns 
 
 **[Try it live](https://skill-compiler.vercel.app)** · [Watch the walkthrough (72 s, no sound)](public/walkthrough.mp4) · [Offline copy](https://abm32.github.io/skill-compiler/) · Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), Learn a New Skill track
 
-[![The first screen: a sample lesson as six numbered steps, Malayalam beside English, with one step flagged](docs/media/first-screen.png)](https://skill-compiler.vercel.app)
+[![The first screen: a form to make a lesson from your own words, with the two languages to choose first, and an offer to try the sample lesson](docs/media/first-screen.png)](https://skill-compiler.vercel.app)
 
 ## Try it in 60 seconds
 
@@ -14,13 +14,13 @@ No sign-up, no microphone and no key. The sample lesson is a teacher's Malayalam
 
 The screens use everyday words on purpose: there are three stages, **Teach**, **Check** and **Learn**, and no step asks the teacher to know a technical term.
 
-1. Open **https://skill-compiler.vercel.app**. The lesson is a numbered list of steps, and one of them is flagged: it does not say what to look for.
-2. Press **Fix it** (on the hosted site it sits under the lesson maker; you can also tap the flagged step). Under *What should the learner look for?*, press **Fill in an example**, then **Save**.
+1. Open **https://skill-compiler.vercel.app**. The first screen asks for your own lesson (the offline copy cannot make lessons, so it opens straight on the sample). Under *Want to see how it works first?*, press **Try the sample lesson**. The lesson is a numbered list of steps, and one of them is flagged: it does not say what to look for.
+2. Press **Fix it** (you can also tap the flagged step). Under *What should the learner look for?*, press **Fill in an example**, then **Save**.
 3. Read the steps side by side, then press **Yes, this is what I said**, **Yes, it means the same** and **Finish version 1**.
 4. Press **Open the lesson** and move through it with **Next step**.
 5. On any step, type a question under *Stuck here?* and press **Send to teacher**, then **I am the teacher: fix this step**. The question is attached to that step of version 1.
 
-To see Sarvam work on your own words, go back to Teach and use **Make a lesson from your words**: type a short explanation or record up to 25 seconds, tick the permission box and press **Make my lesson**. In Learn, a finished step can be read aloud. The hosted site spends from a small capped budget, so these two may be refused when the day's budget is used up. The five steps above run in the browser and never are.
+To see Sarvam work on your own words, use **Make a lesson from your words**, the first thing on the hosted site (press **Start over** in the menu to get back to it): choose the language you speak and the language the learner reads, type a short explanation or record up to 25 seconds, tick the permission box and press **Make my lesson**. In Learn, a finished step can be read aloud. The hosted site spends from a small capped budget, so these two may be refused when the day's budget is used up. The five steps above run in the browser and never are.
 
 The menu's **Sample lesson for a learner who reads** loads the same lesson for a learner in Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu or English. Files, Skill Labs and the outside reviewer are in the menu and under **More tools**, out of the teacher's way.
 

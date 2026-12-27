@@ -6,17 +6,20 @@ export const reachable=()=>process.env.SKILL_COMPILER_LIVE==="1"||(location.host
 const offline={available:false,configured:false,remaining:0};
 export function useLocalOperator(){
   const [status,setStatus]=useState<LocalStatus>(offline);
+  // False until the first answer is in, so a live studio does not flash the offline screen.
+  const [checked,setChecked]=useState(false);
   async function refresh(){
-    if(!reachable())return;
     try{
+      if(!reachable())return;
       const res=await fetch("/api/operator/status",{credentials:"same-origin",cache:"no-store"});
       if(!res.ok)return setStatus(offline);
       const result=await res.json() as LocalStatus;
       if(result.available===true&&typeof result.configured==="boolean"&&Number.isInteger(result.remaining))setStatus(result);
     }catch{setStatus(offline);}
+    finally{setChecked(true);}
   }
   useEffect(()=>{void refresh();},[]);
-  return {status,refresh};
+  return {status,refresh,checked};
 }
 export async function localRequest(kind:"compile"|"speak",body:unknown,signal?:AbortSignal):Promise<Response>{
   if(!reachable())throw new Error("Live requests are available only from the private local operator or a hosted live studio.");

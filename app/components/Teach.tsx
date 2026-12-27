@@ -2,13 +2,18 @@ import { htmlLanguageTag } from "../../src/languages";
 import type { Graph, validateGraph } from "../../src/graph";
 import { Arrow, countWord, includesSampleSource, languageName, stepLabel } from "./common";
 import ProcedureMap from "./ProcedureMap";
-import LiveCompiler from "./LiveCompiler";
+import LiveCompiler, { type Operator } from "./LiveCompiler";
+import { Rail } from "./Agent";
 
 type Props = {
   graph: Graph;
   issues: ReturnType<typeof validateGraph>;
   onDebug: (id?: string) => void;
   onDraft: (payload:unknown)=>boolean;
+  /** The opening screen of a studio that can make lessons: the teacher's own lesson first, the sample only if they ask. */
+  start: boolean;
+  onSample: () => void;
+  operator: Operator;
 };
 
 /** What the agent says about a draft. It reports what the validator really found, never a guess. */
@@ -20,17 +25,21 @@ export function teachLine(graph: Graph, issues: Props["issues"]) {
   return `${includesSampleSource(graph) ? "This is a sample lesson" : "Here is your lesson"}, ${languageName(graph.sourceLanguage)} to ${languageName(graph.targetLanguage)}. ${found}`;
 }
 
-/** The first screen: the lesson as a numbered list a person can read, and one thing to press. */
-export default function Teach({ graph, issues, onDebug, onDraft }: Props) {
+/** The first screen: a place to say your own lesson, or the lesson as a numbered list a person can read. One thing to press. */
+export default function Teach({ graph, issues, onDebug, onDraft, start, onSample, operator }: Props) {
   const source = htmlLanguageTag(graph.sourceLanguage);
   const target = htmlLanguageTag(graph.targetLanguage);
   const sample = includesSampleSource(graph);
   const flagged = (id: string) => issues.some(issue => issue.nodeId === id);
-  return <>
-    <LiveCompiler onDraft={onDraft} sample={sample} line={teachLine(graph, issues)}
+  return <div className="surface teach-surface">
+    <LiveCompiler onDraft={onDraft} start={start} operator={operator} line={teachLine(graph, issues)}
       debugLabel={issues.length ? "Fix it" : "Check the lesson"}
       onDebug={() => onDebug(issues.find(issue => issue.nodeId)?.nodeId)} />
-    <div className="surface teach-surface">
+    {/* The offer sits under the guide, in view beside the form; on a phone it comes after the form. */}
+    {start ? <Rail><section className="panel quiet sample-offer" aria-labelledby="sample-offer">
+      <div><h2 id="sample-offer">Want to see how it works first?</h2><p>Try a made-up sample lesson: folding an empty paper parcel.</p></div>
+      <button type="button" className="btn secondary" data-testid="try-sample" onClick={onSample}>Try the sample lesson <Arrow /></button>
+    </section></Rail> : <>
       <section className="panel steps-panel" aria-labelledby="steps-heading">
         <header className="panel-head">
           <div><p className="eyebrow">{sample ? "Sample lesson" : "Your lesson"}</p><h2 id="steps-heading">The steps</h2></div>
@@ -69,6 +78,6 @@ export default function Teach({ graph, issues, onDebug, onDraft }: Props) {
         </ol>
         {!graph.segments.length && <p className="muted">This lesson has no words from the teacher yet.</p>}
       </details>
-    </div>
-  </>;
+    </>}
+  </div>;
 }
