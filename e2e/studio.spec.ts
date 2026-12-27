@@ -5,15 +5,15 @@ import { paperParcelDraft } from "../src/fixture.ts";
 test("repair a missing cue, release, report, and publish a revised lesson", async ({page})=>{
   await page.goto("/");
   await expect(page.getByRole("heading",{name:"Fold an empty paper parcel",level:1})).toBeVisible();
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
   await expect(page.getByTestId("issue-count")).toHaveText("1");
   await expect(page.getByTestId("review-source")).toBeDisabled();
   await expect(page.getByTestId("review-translation")).toBeDisabled();
   // Release checks stay folded while a structural finding blocks review.
-  await page.getByRole("heading",{name:"Release checks"}).click();
-  await page.getByText("Compare all 6 steps").click();
+  await page.getByRole("heading",{name:"Check both languages"}).click();
+  await page.getByText("Read all 6 steps side by side").click();
   await expect(page.getByTestId("review-choices-check")).toContainText("The top point is visible");
-  await page.getByText("Compare all 6 steps").click();
+  await page.getByText("Read all 6 steps side by side").click();
   await expect(page.getByTestId("publish")).toBeDisabled();
   await page.getByTestId("use-example").click();
   await page.getByTestId("save-cue").click();
@@ -23,14 +23,14 @@ test("repair a missing cue, release, report, and publish a revised lesson", asyn
   await expect(page.getByTestId("publish")).toBeDisabled();
   await page.getByTestId("review-translation").click();
   await page.getByTestId("publish").click();
-  await page.getByRole("button",{name:"Open v1 in Learn"}).click();
-  await expect(page.getByText("Release v1 · English")).toBeVisible();
+  await page.getByRole("button",{name:"Open the lesson"}).click();
+  await expect(page.getByText("Version 1 · English")).toBeVisible();
   await page.getByRole("button",{name:"Next step"}).click();
   await page.getByRole("button",{name:"Next step"}).click();
-  await expect(page.getByRole("heading",{name:"Tuck",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Step 3 of 6"})).toBeVisible();
   await page.getByTestId("stuck-note").fill("Which opening should I use?");
   await page.getByRole("button",{name:"Send to teacher"}).click();
-  await page.getByRole("button",{name:"Inspect this step in Debug"}).click();
+  await page.getByRole("button",{name:"I am the teacher: fix this step"}).click();
   await expect(page.getByText("Which opening should I use?")).toBeVisible();
   await page.getByTestId("source-cue").fill("താഴത്തെ മടക്കിന്റെ തുറന്ന അരിക് അല്പം ഉയർത്തുക.");
   await page.getByTestId("learner-cue").fill("Lift the open edge slightly.");
@@ -39,36 +39,38 @@ test("repair a missing cue, release, report, and publish a revised lesson", asyn
   await page.getByTestId("review-source").click();
   await page.getByTestId("review-translation").click();
   await page.getByTestId("publish").click();
-  await expect(page.getByRole("heading",{name:"v1 → v2"})).toBeVisible();
-  await expect(page.getByText("Changed: tuck", {exact:false})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Version 1 to version 2"})).toBeVisible();
+  await expect(page.getByText("Changed: Step 3", {exact:false})).toBeVisible();
   await page.reload();
-  await page.getByRole("button",{name:/03 Learn/}).click();
-  await expect(page.getByText("Release v2 · English")).toBeVisible();
+  await page.getByRole("button",{name:/3 Learn/}).click();
+  await expect(page.getByText("Version 2 · English")).toBeVisible();
 });
 test("mobile viewport and local reset", async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
-  // On a phone the step details are a bottom sheet that opens when a step is chosen.
-  await page.getByTestId("node-tuck").click();
-  await expect(page.getByRole("heading",{name:"Source transcript"})).toBeVisible();
+  // On a phone the lesson is the same plain list of steps, and a step opens in Check.
+  await expect(page.getByTestId("step-tuck")).toContainText("Needs your answer");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  await page.getByTestId("step-tuck").click();
+  await expect(page.getByRole("heading",{name:"Step 3 of 6"})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   // Project actions now live behind the header menu.
   await page.getByRole("button",{name:"Menu"}).click();
-  await page.getByRole("button",{name:"Clear project"}).click();
-  await page.getByRole("button",{name:"Confirm reset"}).click();
-  await expect(page.getByRole("status")).toHaveText("Local project cleared.");
+  await page.getByRole("button",{name:"Start over"}).click();
+  await page.getByRole("button",{name:"Yes, start over"}).click();
+  await expect(page.getByRole("status")).toHaveText("Started over. The sample lesson is back.");
 });
 
-test("private local compiler requires consent and imports an unreviewed proposal",async({page})=>{
+test("making a lesson needs permission and brings back a draft that is not yet checked",async({page})=>{
   await page.goto("http://127.0.0.1:4174/");
-  await expect(page.getByText("Local operator ready")).toBeVisible();
+  await expect(page.getByTestId("compile-live")).toBeVisible();
   await page.getByTestId("live-transcript").fill("ഒരു കടലാസ് മടക്കുക.");
   await expect(page.getByTestId("compile-live")).toBeDisabled();
-  await page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.").check();
+  await page.getByLabel("I allow these words or this recording to be sent to Sarvam, an online service, to make this lesson.").check();
   await page.getByTestId("compile-live").click();
   await expect(page.getByRole("heading",{name:"Compiled test lesson"})).toBeVisible();
-  await expect(page.getByText("Sarvam proposal imported as an unreviewed draft. Check that the steps are in the order you teach them.")).toBeVisible();
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await expect(page.getByText("Your lesson is here. Check that the steps are in the order you teach them.")).toBeVisible();
+  await page.getByRole("button",{name:/2 Check/}).click();
   await expect(page.getByTestId("issue-count")).toHaveText("1");
   await expect(page.getByTestId("publish")).toBeDisabled();
   await expect(page.getByTestId("repaired-label")).toHaveCount(0);
@@ -77,21 +79,21 @@ test("private local compiler requires consent and imports an unreviewed proposal
 test("a compile that had to be repaired says so on return and in Debug",async({page})=>{
   await page.goto("http://127.0.0.1:4174/");
   await page.getByTestId("live-transcript").fill("ഒരു കടലാസ് മടക്കുക. ശരിയായില്ലെങ്കിൽ വീണ്ടും മടക്കുക.");
-  await page.getByLabel(/I have permission to send/).check();
+  await page.getByLabel(/I allow these words or this recording/).check();
   await page.getByTestId("compile-live").click();
-  await expect(page.getByText("Sarvam proposal imported as an unreviewed draft, repaired.")).toBeVisible();
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await expect(page.getByText("Your lesson is here, with a repair.")).toBeVisible();
+  await page.getByRole("button",{name:/2 Check/}).click();
   await expect(page.getByTestId("repaired-label")).toBeVisible();
 });
 
 test("local recording file selection clears consent and compiles through the mocked audio path",async({page})=>{
   await page.goto("http://127.0.0.1:4174/");
-  await expect(page.getByText("Local operator ready")).toBeVisible();
-  await page.getByRole("button",{name:"Recorded clip"}).click();
+  await expect(page.getByTestId("compile-live")).toBeVisible();
+  await page.getByRole("button",{name:"Say it"}).click();
   const wav = silentPcmFixture();
-  const consent=page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.");
+  const consent=page.getByLabel("I allow these words or this recording to be sent to Sarvam, an online service, to make this lesson.");
   await consent.check();
-  await page.getByLabel("Choose local recording").setInputFiles({name:"silent-fixture.wav",mimeType:"audio/wav",buffer:wav});
+  await page.getByLabel(/Or pick a sound file/).setInputFiles({name:"silent-fixture.wav",mimeType:"audio/wav",buffer:wav});
   await expect(consent).not.toBeChecked();
   await expect(page.getByTestId("compile-live")).toBeDisabled();
   await consent.check();
@@ -101,24 +103,24 @@ test("local recording file selection clears consent and compiles through the moc
 
 test("clearing the studio also discards unsubmitted transcript and consent",async({page})=>{
   await page.goto("http://127.0.0.1:4174/");
-  await expect(page.getByText("Local operator ready")).toBeVisible();
+  await expect(page.getByTestId("compile-live")).toBeVisible();
   const input=page.getByTestId("live-transcript");
-  const consent=page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.");
+  const consent=page.getByLabel("I allow these words or this recording to be sent to Sarvam, an online service, to make this lesson.");
   await input.fill("Private synthetic draft that must be discarded.");
   await consent.check();
   // Project actions now live behind the header menu.
   await page.getByRole("button",{name:"Menu"}).click();
-  await page.getByRole("button",{name:"Clear project"}).click();
-  await page.getByRole("button",{name:"Confirm reset"}).click();
+  await page.getByRole("button",{name:"Start over"}).click();
+  await page.getByRole("button",{name:"Yes, start over"}).click();
   await expect(input).toHaveValue("");
   await expect(consent).not.toBeChecked();
   await expect(page.getByTestId("compile-live")).toBeDisabled();
-  await expect(page.getByText("Local project cleared.",{exact:true})).toBeVisible();
+  await expect(page.getByText("Started over. The sample lesson is back.",{exact:true})).toBeVisible();
 });
 
 for(const exit of ["reset","navigate","cancel"] as const) test(`a pending compiler response cannot replace the studio after ${exit}`,async({page})=>{
   await page.goto("http://127.0.0.1:4174/");
-  await expect(page.getByText("Local operator ready")).toBeVisible();
+  await expect(page.getByTestId("compile-live")).toBeVisible();
   let responseReady!:()=>void;
   let releaseResponse!:()=>void;
   let routeFinished!:()=>void;
@@ -138,19 +140,19 @@ for(const exit of ["reset","navigate","cancel"] as const) test(`a pending compil
   });
   try {
     await page.getByTestId("live-transcript").fill("Synthetic explanation.");
-    await page.getByLabel("I have permission to send this transcript or recording to Sarvam for this compilation, and understand it is cloud-processed.").check();
+    await page.getByLabel("I allow these words or this recording to be sent to Sarvam, an online service, to make this lesson.").check();
     await page.getByTestId("compile-live").click();
     await ready;
     await expect(page.getByTestId("live-transcript")).toBeDisabled();
     if(exit==="reset"){
       await page.getByRole("button",{name:"Menu"}).click();
-      await page.getByRole("button",{name:"Clear project"}).click();
-      await page.getByRole("button",{name:"Confirm reset"}).click();
+      await page.getByRole("button",{name:"Start over"}).click();
+      await page.getByRole("button",{name:"Yes, start over"}).click();
       await expect(page.getByTestId("live-transcript")).toHaveValue("");
-    }else if(exit==="navigate") await page.getByRole("button",{name:/02 Debug/}).click();
+    }else if(exit==="navigate") await page.getByRole("button",{name:/2 Check/}).click();
     else {
-      await page.getByRole("button",{name:"Cancel compilation"}).click();
-      await expect(page.getByText("Cancelled locally. Data already sent may still be processed by Sarvam.",{exact:true})).toBeVisible();
+      await page.getByRole("button",{name:"Stop",exact:true}).click();
+      await expect(page.getByText("Stopped. What was already sent may still be processed by Sarvam.",{exact:true})).toBeVisible();
       await expect(page.getByTestId("live-transcript")).toHaveValue("Synthetic explanation.");
       await expect(page.getByTestId("compile-live")).toBeDisabled();
     }
@@ -158,43 +160,56 @@ for(const exit of ["reset","navigate","cancel"] as const) test(`a pending compil
     await finished;
     await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
     await expect(page.getByRole("heading",{name:"Compiled test lesson"})).toHaveCount(0);
-    await expect(page.getByRole("heading",{name:exit==="navigate"?"Inspect a step":"Source transcript"})).toBeVisible();
+    await expect(page.getByRole("heading",{name:exit==="navigate"?/^Step \d of 6$/:"The steps"})).toBeVisible();
     await page.reload();
     await expect(page.getByRole("heading",{name:"Fold an empty paper parcel"})).toBeVisible();
   } finally {releaseResponse();}
 });
 
-test("visual map selects linked source evidence and keeps the release gate",async({page})=>{
+test("the lesson reads as numbered steps with the teacher's words, and a step opens in Check",async({page})=>{
+  await page.goto("/");
+  const graph=paperParcelDraft();
+  const rows=page.locator(".step-list > li");
+  await expect(rows).toHaveCount(6);
+  await expect(page.getByTestId("step-fold")).toContainText("Fold the left and right corners");
+  await expect(page.getByTestId("step-fold")).toContainText(graph.nodes[1]!.anchor.quote);
+  await expect(page.getByTestId("step-fold")).toContainText("Look for");
+  // Only the step with nothing to look for is flagged, and a choice says where each way leads.
+  await expect(page.locator(".step-row.needs")).toHaveCount(1);
+  await expect(page.getByTestId("step-tuck")).toContainText("Needs your answer: what should the learner look for?");
+  await expect(page.getByTestId("step-check")).toContainText("The top point is visible");
+  await expect(page.getByTestId("step-check")).toContainText("step 5");
+  // No internal names or codes on the first screen.
+  await expect(page.locator(".teach-surface")).not.toContainText(/source-|missing_cue|segment/i);
+  await page.getByTestId("step-fold").click();
+  await expect(page.getByTestId("edit-node")).toHaveValue("fold");
+  await expect(page.getByTestId("publish")).toBeDisabled();
+});
+
+test("the map is one tap away and opens a step in Check",async({page})=>{
   await page.goto("/");
   const map=page.getByTestId("visual-map");
+  await expect(map).toBeHidden();
+  await page.getByText("See the lesson as a map").click();
   await expect(map).toBeVisible();
   await expect(map.locator("svg > path")).toHaveCount(6);
-  await expect(page.getByTestId("node-tuck")).toHaveAttribute("aria-pressed","true");
-  await expect(page.getByTestId("node-tuck")).toHaveAccessibleName("Tuck, action, needs review");
-  await page.getByTestId("node-fold").press("Enter");
-  await expect(page.getByTestId("node-fold")).toHaveAttribute("aria-pressed","true");
-  await expect(page.locator(".selected-panel")).toContainText("Fold the left and right corners");
-  await expect(page.locator(".segment.active-segment")).toContainText("source-fold");
-  await expect(page.locator(".selected-panel .preview-source")).toContainText("source-fold");
-  await expect(page.locator(".selected-panel .preview-source mark")).toHaveText(paperParcelDraft().nodes[1]!.anchor.quote);
-  await expect(page.getByTestId("node-tuck")).toHaveAttribute("aria-pressed","false");
-  await page.getByTestId("node-tuck").click();
-  await page.getByRole("button",{name:"Inspect this step",exact:true}).click();
+  await expect(page.getByTestId("node-tuck")).toHaveAccessibleName("Step 3, step, needs your answer");
+  await page.getByTestId("node-tuck").press("Enter");
   await expect(page.getByTestId("edit-node")).toHaveValue("tuck");
-  await expect(page.getByTestId("publish")).toBeDisabled();
 });
 
 test("malformed topology uses a text map and cannot be published",async({page})=>{
   await page.goto("/");
   const graph=paperParcelDraft();
   graph.edges.push({from:"finish",to:"start",label:""});
-  await page.getByLabel("Import JSON").setInputFiles({
+  await page.getByLabel("Open a lesson file").setInputFiles({
     name:"cyclic-synthetic-draft.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({schemaVersion:1,graph})),
   });
+  await page.getByText("See the lesson as a map").click();
   await expect(page.getByTestId("text-map")).toBeVisible();
   await expect(page.getByTestId("visual-map")).toHaveCount(0);
-  await expect(page.getByTestId("text-map").getByTestId("node-finish")).toContainText("Start");
-  await page.getByRole("button",{name:"02 Debug"}).click();
+  await expect(page.getByTestId("text-map").getByTestId("node-finish")).toContainText("Step 1");
+  await page.getByRole("button",{name:"2 Check"}).click();
   await expect(page.locator(".diagnostics").getByText("The graph contains a directed cycle.")).toBeVisible();
   await expect(page.getByTestId("publish")).toBeDisabled();
 });
@@ -203,39 +218,41 @@ test("320px mobile workspace supports teach, debug and reviewed release without 
   await page.setViewportSize({width:320,height:740});
   await page.goto("/");
   const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth);
+  await expect(page.getByTestId("step-tuck")).toBeVisible();
+  expect(await fits()).toBeTruthy();
+  await page.getByText("See the lesson as a map").click();
   await expect(page.getByTestId("visual-map")).toBeVisible();
   expect(await fits()).toBeTruthy();
-  await page.getByRole("button",{name:"03 Learn"}).click();
-  await expect(page.getByRole("heading",{name:"No reviewed release yet"})).toBeVisible();
+  await page.getByRole("button",{name:"3 Learn"}).click();
+  await expect(page.getByRole("heading",{name:"No lesson is ready yet"})).toBeVisible();
   expect(await fits()).toBeTruthy();
-  await page.getByRole("button",{name:"02 Debug"}).click();
+  await page.getByRole("button",{name:"2 Check"}).click();
   expect(await fits()).toBeTruthy();
   await page.getByTestId("use-example").click();
   await page.getByTestId("save-cue").click();
   await page.getByTestId("review-source").click();
   await page.getByTestId("review-translation").click();
   await page.getByTestId("publish").click();
-  await page.getByRole("button",{name:"Open v1 in Learn"}).click();
-  await expect(page.getByText("Release v1 · English")).toBeVisible();
+  await page.getByRole("button",{name:"Open the lesson"}).click();
+  await expect(page.getByText("Version 1 · English")).toBeVisible();
   expect(await fits()).toBeTruthy();
   await page.getByRole("button",{name:"Next step"}).click();
   expect(await fits()).toBeTruthy();
 });
 
-test("desktop lesson workspace exposes the full synthetic route and active cue without scrolling",async({page})=>{
+test("desktop first screen shows the flagged step and what it needs without scrolling",async({page})=>{
   await page.setViewportSize({width:1440,height:900});
   await page.goto("/");
   await expect(page.getByRole("heading",{name:"Fold an empty paper parcel",level:1})).toBeVisible();
-  await expect(page.getByRole("navigation",{name:"Studio stages"}).getByRole("button",{name:"01 Teach"})).toHaveAttribute("aria-current","page");
+  await expect(page.getByRole("navigation",{name:"Stages"}).getByRole("button",{name:"1 Teach"})).toHaveAttribute("aria-current","page");
   await expect(page.locator(".language-pair")).toContainText("Malayalam");
   await expect(page.locator(".language-pair")).toContainText("English");
-  await expect(page.locator(".project-status")).toContainText("1 diagnostic");
-  const finish=page.getByTestId("node-finish");
-  const inspect=page.getByRole("button",{name:"Inspect this step",exact:true});
-  await expect(finish).toBeInViewport({ratio:1});
-  await expect(inspect).toBeInViewport({ratio:1});
-  await expect(page.locator(".selected-panel .missing-cue")).toBeInViewport({ratio:1});
-  await expect(page.locator(".selected-panel .preview-source mark")).toHaveText(paperParcelDraft().nodes[2]!.anchor.quote);
+  await expect(page.locator(".project-status")).toContainText("1 thing to fix");
+  await expect(page.locator(".project-status")).toContainText("Not finished yet");
+  // The flagged step and what it needs are on screen without scrolling.
+  await expect(page.getByTestId("step-tuck")).toBeInViewport({ratio:1});
+  await expect(page.getByTestId("step-tuck").locator(".step-need")).toBeInViewport({ratio:1});
+  await expect(page.getByTestId("step-tuck")).toContainText(paperParcelDraft().nodes[2]!.anchor.quote);
 });
 
 test("the first screen says who the studio is for and what to press, on Teach only",async({page})=>{
@@ -244,7 +261,7 @@ test("the first screen says who the studio is for and what to press, on Teach on
   const band=page.getByRole("region",{name:"What Skill Compiler does"});
   await expect(band.getByText("For anyone who teaches a hands-on skill")).toBeVisible();
   await expect(band.getByText("Explain it once. Find the step that leaves a learner stuck.")).toBeVisible();
-  await expect(band.getByRole("listitem")).toHaveText(["Fix the flagged step in Debug","Verify source and translation, then publish","Follow it in Learn"]);
+  await expect(band.getByRole("listitem")).toHaveText(["Fix the one step that is flagged","Say yes to both languages, then finish","Follow the lesson like a learner"]);
   // The walkthrough opens in its own tab and is a file of this site, not a link elsewhere.
   const link=band.getByRole("link",{name:"Watch the walkthrough (72 s, no sound)"});
   await expect(link).toHaveAttribute("href","./walkthrough.mp4");
@@ -255,30 +272,30 @@ test("the first screen says who the studio is for and what to press, on Teach on
   expect((await video.body()).length).toBeGreaterThan(100_000);
   // The lesson title stays the only top heading, and the one primary action is in view without scrolling.
   await expect(page.getByRole("heading",{level:1})).toHaveText("Fold an empty paper parcel");
-  await expect(page.getByRole("button",{name:"Fix it in Debug"})).toBeInViewport({ratio:1});
+  await expect(page.getByRole("button",{name:"Fix it"})).toBeInViewport({ratio:1});
   await expect(page.locator(".btn.primary:visible")).toHaveCount(1);
-  for(const stage of [/02 Debug/,/03 Learn/]) {
+  for(const stage of [/2 Check/,/3 Learn/]) {
     await page.getByRole("button",{name:stage}).click();
     await expect(page.getByRole("heading",{level:1})).toBeVisible();
     await expect(band).toHaveCount(0);
   }
-  await page.getByRole("button",{name:/01 Teach/}).click();
+  await page.getByRole("button",{name:/1 Teach/}).click();
   await expect(band).toBeVisible();
 });
 
 test("Debug lists the teacher's words that no step quotes, and nothing for a fully quoted lesson", async ({page})=>{
   await page.goto("/");
-  await page.getByRole("button",{name:/02 Debug/}).click();
-  await page.getByRole("heading",{name:"Release checks"}).click();
-  await expect(page.getByText("Compare all 6 steps")).toBeVisible();
+  await page.getByRole("button",{name:/2 Check/}).click();
+  await page.getByRole("heading",{name:"Check both languages"}).click();
+  await expect(page.getByText("Read all 6 steps side by side")).toBeVisible();
   await expect(page.getByTestId("unused-source")).toHaveCount(0);
   // The same lesson, with one more sentence in the transcript that no step uses.
   const graph=paperParcelDraft();
   graph.segments[0]!.text+=" നടുവിൽ മടക്കുക.";
   await page.getByRole("button",{name:"Menu"}).click();
   await page.locator('input[type=file][accept*="json"]').setInputFiles({name:"draft.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({schemaVersion:1,graph}))});
-  await page.getByRole("button",{name:/02 Debug/}).click();
-  await page.getByRole("heading",{name:"Release checks"}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
+  await page.getByRole("heading",{name:"Check both languages"}).click();
   await expect(page.getByTestId("unused-source")).toContainText("Not in any step.");
   await expect(page.getByTestId("unused-source").getByRole("listitem")).toHaveText(["നടുവിൽ മടക്കുക."]);
   // Nothing is confirmed while a cue is missing, and neither language is verified before the teacher confirms.
@@ -292,15 +309,15 @@ test("Debug lists the teacher's words that no step quotes, and nothing for a ful
   await expect(page.getByTestId("review-source")).toBeDisabled();
   await expect(page.getByTestId("review-translation")).toBeDisabled();
   await expect(page.getByTestId("publish")).toBeDisabled();
-  await expect(page.getByRole("list",{name:"Release blockers"})).toContainText("words of the teacher that no step quotes");
+  await expect(page.getByRole("list",{name:"Still to do"})).toContainText("Read the note above and confirm it.");
   await page.getByTestId("confirm-structure").click();
-  await expect(page.getByTestId("confirm-structure")).toHaveText("Confirmed for this revision");
+  await expect(page.getByTestId("confirm-structure")).toHaveText("Confirmed");
   await expect(page.getByTestId("confirm-structure")).toBeDisabled();
   await page.getByTestId("review-source").click();
   await page.getByTestId("review-translation").click();
   await expect(page.getByTestId("publish")).toBeEnabled();
   // A change to the draft is a new revision, and the teacher is asked again.
-  await page.getByText("Edit learner translation").click();
+  await page.getByText("Change what the learner reads").click();
   await page.getByTestId("translation-input").fill("Tuck the top point under the bottom fold.");
   await page.getByTestId("save-translation").click();
   await expect(page.getByTestId("confirm-structure")).toBeEnabled();
@@ -309,11 +326,11 @@ test("Debug lists the teacher's words that no step quotes, and nothing for a ful
 
 test("a draft the compiler repaired says so in Debug and is released only after the teacher confirms it", async ({page})=>{
   await page.goto("/");
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
   await expect(page.getByTestId("repaired-label")).toHaveCount(0);
   await page.getByRole("button",{name:"Menu"}).click();
   await page.locator('input[type=file][accept*="json"]').setInputFiles({name:"draft.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({schemaVersion:1,graph:{...paperParcelDraft(),repaired:true}}))});
-  await page.getByRole("button",{name:/02 Debug/}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
   // The label is on the screen before anything is opened or fixed.
   await expect(page.getByTestId("repaired-label")).toContainText("Repaired");
   await expect(page.getByTestId("repaired-label")).toBeInViewport();
@@ -328,7 +345,7 @@ test("a draft the compiler repaired says so in Debug and is released only after 
   await page.getByTestId("review-source").click();
   await page.getByTestId("review-translation").click();
   await page.getByTestId("publish").click();
-  await expect(page.getByText("Release v1 is live")).toBeVisible();
+  await expect(page.getByText("Version 1 is ready for learners")).toBeVisible();
   // The mark stays with the lesson: the next revision is labelled and asked about again.
   await expect(page.getByTestId("repaired-label")).toBeVisible();
 });
@@ -338,10 +355,10 @@ test("the real draft that left two sentences out lists them and names its steps 
   await page.goto("/");
   await page.getByRole("button",{name:"Menu"}).click();
   await page.locator('input[type=file][accept*="json"]').setInputFiles({name:"draft.json",mimeType:"application/json",buffer:readFileSync(new URL("../tests/fixtures/compile-draft-2026-12-26-omission.json",import.meta.url))});
-  await page.getByRole("button",{name:/02 Debug/}).click();
-  await expect(page.locator(".agent-line")).toContainText("Step 2 has no visible cue.");
-  await expect(page.getByRole("button",{name:"Show step 2"})).toBeVisible();
-  await page.getByRole("heading",{name:"Release checks"}).click();
+  await page.getByRole("button",{name:/2 Check/}).click();
+  await expect(page.locator(".agent-line")).toContainText("Step 2 does not say what to look for.");
+  await expect(page.getByRole("button",{name:"Go to step 2"})).toBeVisible();
+  await page.getByRole("heading",{name:"Check both languages"}).click();
   await expect(page.getByTestId("unused-source").getByRole("listitem")).toHaveText(["മേൽമൂല പുറത്തു കാണുന്നുണ്ടോ എന്ന് നോക്കുക.","മേൽമൂല പുറത്തു കാണരുത്."]);
   await expect(page.getByTestId("confirm-structure")).toBeDisabled();
   await expect(page.getByTestId("repaired-label")).toHaveCount(0);
